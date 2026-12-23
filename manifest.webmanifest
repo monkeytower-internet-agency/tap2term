@@ -1,0 +1,14 @@
+{
+  "name": "Tap2Term",
+  "short_name": "t2t",
+  "description": "Start a Claude Code session in your terminal from your phone",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111418",
+  "theme_color": "#0b84d8",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

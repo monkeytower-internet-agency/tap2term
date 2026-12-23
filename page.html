@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tap2Term</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="t2t"><meta name="theme-color" content="#0b84d8">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6570;--ok:#1a7f37;--bad:#c62828;--accent:#0b6fb8;--on:#fff;--line:#dfe3e8}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:560px;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;padding:16px}
+h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 16px;color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+button,input{font:inherit;min-height:46px;border-radius:10px}
+button{width:100%;font-weight:600;padding:11px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
+button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+#favs button{margin-bottom:8px}.two{display:flex;gap:8px;margin:8px 0}
+input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.list{border:1px solid var(--line);border-radius:10px;max-height:300px;overflow:auto}
+.list button{background:transparent;color:var(--fg);font-weight:400;text-align:left;border-radius:0;border-bottom:1px solid var(--line)}
+.list button:last-child{border-bottom:0}.list p{color:var(--muted);margin:0;padding:12px}
+.crumb{font-weight:600;margin:4px 0 8px;word-break:break-all}.crumb a{color:var(--accent);text-decoration:none}
+.msg{font-size:14px;color:var(--muted);margin-top:8px;min-height:1.2em}.msg.bad{color:var(--bad)}.msg a{color:var(--accent);font-weight:600}
+.svc{display:flex;align-items:center;gap:10px;margin-bottom:8px}.svc button{width:auto;margin-left:auto;padding:8px 14px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
+</style></head><body>
+<h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
+<div class="card"><div id="favs"></div>
+<div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
+<div class="two"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ New folder</button></div>
+<div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto">Create</button></div>
+<button id="go" disabled>Start here</button><div class="msg" id="msg" role="status"></div></div>
+<div class="card" id="services" hidden></div>
+<script>
+const $ = id => document.getElementById(id), notes = {};
+let cur = null, first = true, busy = false;
+const say = (t, bad) => { $('msg').textContent = t; $('msg').className = 'msg' + (bad ? ' bad' : ''); };
+const el = (tag, text, click) => { const e = document.createElement(tag); if (text) e.textContent = text; if (click) e.onclick = click; return e; };
+async function call(path, body) {
+  const r = await fetch(path, body === undefined ? {cache: 'no-store'} :
+    {method: 'POST', headers: {'X-Tap2Term': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+async function browse(path) {
+  try { cur = await call('dirs?path=' + encodeURIComponent(path)); } catch (e) { return say(e.message, true); }
+  const parts = cur.path ? cur.path.split('/') : [], crumb = $('crumb'), list = $('dirs');
+  const link = (label, p) => { const a = el('a', label, e => { e.preventDefault(); browse(p); }); a.href = '#'; return a; };
+  crumb.replaceChildren(link('~', ''));
+  parts.forEach((x, i) => crumb.append(' / ', link(x, parts.slice(0, i + 1).join('/'))));
+  list.replaceChildren(...cur.dirs.map(n => el('button', n, () => browse((cur.path ? cur.path + '/' : '') + n))));
+  if (!cur.dirs.length) list.append(el('p', 'No folders in here'));
+  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('go').disabled = busy;
+  $('go').textContent = 'Start in ' + (parts.at(-1) || 'home folder');
+}
+async function start(path) {
+  if (busy) return;
+  busy = true; $('go').disabled = true; $('favs').querySelectorAll('button').forEach(b => b.disabled = true);
+  say('Starting… this takes about 10 seconds');
+  try {
+    const s = await call('session', {path}), a = el('a', 'Open ' + s.name);
+    a.href = s.url; say(''); $('msg').append(a); location.href = s.url;
+  } catch (e) { say(e.message, true); }
+  busy = false; $('go').disabled = false; $('favs').querySelectorAll('button').forEach(b => b.disabled = false);
+}
+$('go').onclick = () => cur && start(cur.path);
+$('up').onclick = () => cur && cur.parent !== null && browse(cur.parent);
+$('mk').onclick = () => { $('mkrow').hidden = !$('mkrow').hidden; if (!$('mkrow').hidden) $('mkname').focus(); };
+$('mkgo').onclick = async () => {
+  try { const d = await call('mkdir', {path: cur.path, name: $('mkname').value.trim()}); $('mkname').value = ''; $('mkrow').hidden = true; say(''); browse(d.path); }
+  catch (e) { say(e.message, true); }
+};
+async function press(b) {
+  notes[b.id] = 'Sent…'; refresh();
+  try { await call('button/' + b.id, {}); notes[b.id] = 'Done'; } catch (e) { notes[b.id] = e.message; }
+  refresh();
+}
+function services(buttons) {
+  $('services').hidden = !buttons.length;
+  $('services').replaceChildren(...buttons.map(b => {
+    const row = el('div'), dot = el('span'), go = el('button', b.cooldown ? 'Wait ' + b.cooldown + ' s' : /^Restart /.test(b.label) ? 'Restart' : 'Run', () => press(b)), text = el('div', b.label.replace(/^Restart /, ''));
+    row.className = 'svc'; dot.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); dot.hidden = b.up === null;
+    dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', b.up ? 'running' : 'not responding');
+    go.disabled = b.cooldown > 0; go.setAttribute('aria-label', b.label);
+    if (notes[b.id]) { const n = el('div', notes[b.id]); n.className = 'msg'; n.style.margin = 0; text.append(n); }
+    row.append(dot, text, go); return row;
+  }));
+}
+async function refresh() {
+  if (document.hidden) return;
+  try {
+    const d = await call('status');
+    $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons);
+    if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir); }
+  } catch (e) { $('who').textContent = 'No connection: ' + e.message; }
+}
+refresh(); setInterval(refresh, 5000); document.addEventListener('visibilitychange', refresh);
+</script></body></html>

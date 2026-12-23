@@ -1,0 +1,967 @@
+#!/usr/bin/env python3
+"""Tap2Term: start a Claude Code session in your terminal from your phone.
+
+A small web page for your own tailnet. One tap opens a normal, interactive Claude Code session in
+herdr or tmux on this computer, with Remote Control on: carry on in the Claude app, and pick up the
+same session in the terminal when you are back at your desk. Python standard library only.
+
+  tap2term.py setup       ask a few questions, write the config, install the service
+  tap2term.py serve       run the web server (what the service does)
+  tap2term.py start DIR   start a session from the command line, prints JSON
+  tap2term.py detect      list the development servers that run here and how to restart them
+  tap2term.py check       show config problems
+  tap2term.py uninstall   remove the service (the config stays)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CONFIG = Path(os.environ.get("TAP2TERM_CONFIG", "~/.config/tap2term/config.json")).expanduser()
+TERMINALS = {
+    "herdr-space": "herdr: a space of its own in the left-hand list",
+    "herdr-tab": "herdr: a tab in the folder's space",
+    "tmux-session": "tmux: a session of its own",
+    "tmux-window": "tmux: a window in the folder's session",
+}
+PERMISSIONS = {
+    "settings": "as your Claude Code settings say",
+    "manual": "always ask before edits and commands",
+    "auto": "auto mode",
+    "bypassPermissions": "never ask (only on a computer you can afford to lose)",
+}
+DEFAULTS = {
+    "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [],
+    "root": "~", "start_dir": "~", "favorites": [], "buttons": [],
+    "allowed_users": [], "origins": [], "auth": "serve", "trusted_proxies": [],
+    "bind": "127.0.0.1", "port": 5722,
+}
+LINK = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$")
+BUTTON_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+STATIC = {
+    "/": ("page.html", "text/html; charset=utf-8"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+}
+LINK_WAIT_S, START_COOLDOWN_S, BUTTON_COOLDOWN_S, MAX_BODY = 40, 5, 20, 2048
+
+
+class Problem(Exception):
+    """Something to tell the user, in words."""
+
+
+# --- config ---------------------------------------------------------------------------------
+
+def load_config(path: Path = CONFIG) -> dict:
+    try:
+        given = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise Problem(f"no config at {path}: run `tap2term.py setup` first") from None
+    except ValueError as e:
+        raise Problem(f"{path} is not valid JSON: {e}") from None
+    problems = config_problems(given)
+    if problems:
+        raise Problem("; ".join(problems))
+    return DEFAULTS | given
+
+
+def config_problems(given: object) -> list[str]:
+    if not isinstance(given, dict):
+        return ["the config must be a JSON object"]
+    cfg, out = DEFAULTS | given, []
+    out += [f"unknown setting: {k}" for k in given if k not in DEFAULTS]
+    for key, choices in (("terminal", TERMINALS), ("permissions", PERMISSIONS), ("auth", ("serve", "proxy"))):
+        if cfg[key] not in tuple(choices):
+            out.append(f"{key} must be one of: {', '.join(choices)}")
+    if not cfg["allowed_users"]:
+        out.append("allowed_users is empty: nobody could use the page")
+    if not cfg["origins"]:
+        out.append("origins is empty: the page's own address must be listed")
+    if cfg["auth"] == "serve" and cfg["bind"] not in ("127.0.0.1", "::1"):
+        out.append('with auth "serve", bind must be 127.0.0.1: anyone who reaches the port directly can fake the user')
+    if cfg["auth"] == "proxy" and not cfg["trusted_proxies"]:
+        out.append('auth "proxy" needs trusted_proxies')
+    seen = set()
+    for b in cfg["buttons"]:
+        if not isinstance(b, dict) or not BUTTON_ID.match(str(b.get("id", ""))) or b["id"] in seen:
+            out.append("each button needs its own id (a-z, 0-9, dashes)")
+            continue
+        seen.add(b["id"])
+        server = b.get("server")
+        if ("command" in b) == (server is not None):
+            out.append(f"button {b['id']}: give it either a command or a server")
+            continue
+        if server is not None and not (isinstance(server, dict) and isinstance(server.get("dir"), str)
+                                       and isinstance(server.get("port"), int)):
+            out.append(f"button {b['id']}: server needs dir, command and port")
+            continue
+        cmd = b.get("command") or (server or {}).get("command")
+        if not isinstance(cmd, list) or not cmd or not all(isinstance(x, str) for x in cmd):
+            out.append(f"button {b['id']}: command must be a list of words, e.g. [\"systemctl\", \"--user\", \"restart\", \"api\"]")
+    return out
+
+
+# --- terminals ------------------------------------------------------------------------------
+
+def run(argv: list[str], timeout: float = 20) -> str:
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        raise Problem(f"{argv[0]} is not installed, or not on the service's PATH") from None
+    except subprocess.TimeoutExpired:
+        raise Problem(f"{argv[0]} did not answer") from None
+    if p.returncode:
+        raise Problem(f"{argv[0]} {argv[1] if len(argv) > 1 else ''}: {(p.stderr or p.stdout).strip()[-300:] or 'failed'}")
+    return p.stdout
+
+
+class Herdr:
+    """`target` is a pane id."""
+
+    def __init__(self, own_space: bool):
+        self.own_space = own_space
+
+    def _q(self, *args: str) -> dict:
+        return json.loads(run(["herdr", "--session", "default", *args]) or "{}").get("result", {})
+
+    def open(self, folder: Path, name: str, command: str) -> str:
+        space = None
+        if not self.own_space:
+            spaces = self._q("workspace", "list")["workspaces"]
+            space = next((w["workspace_id"] for w in spaces if w["label"] == folder.name), None)
+        if space:
+            made = self._q("tab", "create", "--workspace", space, "--cwd", str(folder), "--label", name, "--no-focus")
+        else:
+            label = name if self.own_space else folder.name
+            made = self._q("workspace", "create", "--cwd", str(folder), "--label", label, "--no-focus")
+            self._q("tab", "rename", made["root_pane"]["tab_id"], name)
+        pane = made["root_pane"]["pane_id"]
+        time.sleep(1)                       # the shell must be up before it is typed into
+        run(["herdr", "--session", "default", "pane", "run", pane, command])
+        return pane
+
+    def screen(self, target: str) -> str:
+        return run(["herdr", "--session", "default", "pane", "read", target, "--source", "recent-unwrapped", "--lines", "400"])
+
+    def close(self, target: str) -> None:
+        run(["herdr", "--session", "default", "pane", "close", target])
+
+    def sync_title(self, target: str, last: str) -> str | None:
+        """Name the tab after what Claude is doing, unless somebody renamed it by hand."""
+        pane = self._q("pane", "get", target)["pane"]
+        tab = self._q("tab", "get", pane["tab_id"])["tab"]
+        if tab["label"] != last:
+            return None
+        title = clean_title(pane.get("terminal_title_stripped") or pane.get("terminal_title") or "")
+        if title and title != last:
+            self._q("tab", "rename", pane["tab_id"], title)
+            return title
+        return last
+
+
+class Tmux:
+    """`target` is a pane id (%7). tmux names the window after Claude's title by itself."""
+
+    def __init__(self, own_session: bool):
+        self.own_session = own_session
+
+    def open(self, folder: Path, name: str, command: str) -> str:
+        safe = lambda s: re.sub(r"[^\w-]+", "-", s).strip("-") or "claude"
+        # An interactive login shell has the user's PATH; tmux closes the window when Claude ends.
+        argv = [os.environ.get("SHELL") or "/bin/sh", "-lic", command]
+        fmt = ["-P", "-F", "#{pane_id}", "-c", str(folder)]
+        group = safe(folder.name)
+        if not self.own_session and self._has(group):
+            pane = run(["tmux", "new-window", "-d", "-t", f"={group}:", *fmt, *argv]).strip()
+        else:
+            want = base = safe(name) if self.own_session else group
+            n = 2
+            while self._has(want):
+                want, n = f"{base}-{n}", n + 1
+            pane = run(["tmux", "new-session", "-d", "-s", want, "-x", "200", "-y", "50", *fmt, *argv]).strip()
+        run(["tmux", "set-option", "-w", "-t", pane, "automatic-rename-format", "#{s/^[^A-Za-z0-9]+ //:pane_title}"])
+        run(["tmux", "set-option", "-w", "-t", pane, "automatic-rename", "on"])
+        return pane
+
+    @staticmethod
+    def _has(session: str) -> bool:
+        return subprocess.run(["tmux", "has-session", "-t", f"={session}"], capture_output=True).returncode == 0
+
+    def screen(self, target: str) -> str:
+        return run(["tmux", "capture-pane", "-p", "-J", "-t", target, "-S", "-400"])
+
+    def close(self, target: str) -> None:
+        run(["tmux", "kill-pane", "-t", target])
+
+    def sync_title(self, target: str, last: str) -> str | None:
+        return None
+
+
+def clean_title(raw: str) -> str:
+    title = re.sub(r"^[^\w(\[/#]+", "", raw).strip()
+    return "" if title.lower() in ("", "claude", "claude code") else title[:100]
+
+
+def terminal_for(cfg: dict):
+    app, kind = cfg["terminal"].split("-")
+    return Herdr(kind == "space") if app == "herdr" else Tmux(kind == "session")
+
+
+# --- sessions -------------------------------------------------------------------------------
+
+def claude_command(cfg: dict, name: str) -> str:
+    binary = shutil.which(os.path.expanduser(cfg["claude"]))
+    if not binary:
+        raise Problem("claude is not on the service's PATH: set \"claude\" in the config to its full path")
+    # The full path, so that a shell alias (often --dangerously-skip-permissions) does not apply.
+    argv = [binary, *cfg["claude_args"], "--remote-control", name]
+    if cfg["permissions"] != "settings":
+        argv += ["--permission-mode", cfg["permissions"]]
+    return shlex.join(argv)
+
+
+def start_session(cfg: dict, folder: Path, terminal=None) -> dict:
+    terminal = terminal or terminal_for(cfg)
+    name = f"{folder.name or 'home'} {time.strftime('%H:%M')}"
+    target = terminal.open(folder, name, claude_command(cfg, name))
+    screen, deadline = "", time.monotonic() + LINK_WAIT_S
+    try:
+        while time.monotonic() < deadline:
+            time.sleep(0.5)
+            screen = terminal.screen(target)
+            links = LINK.findall(screen)
+            if links:
+                return {"url": links[-1], "name": name, "target": target, "folder": str(folder)}
+            stuck = why_stuck(screen, folder)
+            if stuck:
+                raise Problem(stuck)
+        print("no link; the screen said:\n" + "\n".join(x for x in screen.splitlines() if x.strip())[-1500:], file=sys.stderr, flush=True)
+        raise Problem("Claude started but showed no Remote Control link. Is Remote Control available on your plan? The log has its screen.")
+    except Problem:
+        try:
+            terminal.close(target)          # never leave a session nobody knows about
+        except Problem:
+            pass
+        raise
+
+
+def why_stuck(screen: str, folder: Path) -> str | None:
+    if re.search(r"trust (this|the files in this) folder", screen, re.I):
+        return f"Claude does not know this folder yet. Open Claude once in {folder} and trust it."
+    if re.search(r"Login expired|Not logged in|Select login method", screen):
+        hint = " If it is logged in there, tmux was started over SSH and cannot read the keychain: restart tmux from a normal terminal window." \
+            if platform.system() == "Darwin" else ""
+        return "Claude is not logged in on this computer: run /login there." + hint
+    if re.search(r"enter to confirm", screen, re.I):
+        lines = [x.strip() for x in re.split(r"[\u2500-\u257f]{8,}", screen)[-1].splitlines() if x.strip()]
+        return f"Claude asks something before it starts: \"{lines[0][:120] if lines else '?'}\". Open Claude once at the computer and answer it."
+    return None
+
+
+class Titles(threading.Thread):
+    """Keeps herdr tab names in step with Claude's own title for sessions started here."""
+
+    def __init__(self, terminal):
+        super().__init__(daemon=True)
+        self.terminal, self.names, self.lock = terminal, {}, threading.Lock()
+
+    def watch(self, target: str, name: str) -> None:
+        with self.lock:
+            self.names[target] = name
+
+    def tick(self) -> None:
+        for target, last in list(self.names.items()):
+            try:
+                now = self.terminal.sync_title(target, last)
+            except (Problem, KeyError, ValueError):
+                now = None                  # closed, or renamed by hand: leave it alone
+            with self.lock:
+                if now is None:
+                    self.names.pop(target, None)
+                else:
+                    self.names[target] = now
+
+    def run(self) -> None:
+        while True:
+            time.sleep(10)
+            self.tick()
+
+
+# --- development servers --------------------------------------------------------------------
+
+# What a server is called, by a word in its command line. The first match wins.
+KINDS = [(re.compile(rf"(?:^|[/\s]){word}(?=$|[\s.:/@])"), label) for word, label in (
+    ("vite", "Vite"), ("next(?:-server)?", "Next.js"), ("nuxt", "Nuxt"), ("astro", "Astro"), ("storybook", "Storybook"),
+    ("webpack(?:-dev-server)?", "webpack"), ("react-scripts", "React"), ("ng serve", "Angular"), ("expo", "Expo"),
+    ("gatsby", "Gatsby"), ("remix", "Remix"), ("wrangler", "Wrangler"), ("nodemon", "Node"), ("fastapi", "FastAPI"),
+    ("uvicorn", "Uvicorn"), ("hypercorn", "Hypercorn"), ("gunicorn", "Gunicorn"), ("manage.py runserver", "Django"),
+    ("flask", "Flask"), ("streamlit", "Streamlit"), ("rails", "Rails"), ("puma", "Puma"), ("artisan serve", "Laravel"),
+    ("hugo", "Hugo"), ("jekyll", "Jekyll"), ("air", "Go (air)"), ("mix phx.server", "Phoenix"))]
+SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "nu"}
+# Reaching one of these means the server was started by hand in it, not by a service manager.
+HOSTS = {"tmux", "tmux: server", "screen", "herdr", "claude", "sshd", "login", "code", "cursor", "ghostty", "iterm2", "terminal"}
+DATABASES = re.compile(r"postgres|mysql|maria|mongo|redis|valkey|elastic|opensearch|clickhouse|minio|rabbit|kafka|supabase", re.I)
+
+
+class Processes:
+    """One look at this user's processes."""
+
+    def __init__(self):
+        self.parent, self.args = {}, {}
+        for line in run(["ps", "-ww", "-U", str(os.getuid()), "-o", "pid=,ppid=,command="]).splitlines():
+            pid, ppid, command = (line.split(None, 2) + [""])[:3]
+            self.parent[int(pid)], self.args[int(pid)] = int(ppid), command
+
+    def listening(self) -> dict[int, int]:
+        """{port: pid} for this user's TCP listeners."""
+        out = {}
+        if shutil.which("ss"):
+            for line in run(["ss", "-ltnpH"]).splitlines():
+                port, pids = re.search(r":(\d+)\s", line), re.findall(r"pid=(\d+)", line)
+                if port and pids:
+                    out.setdefault(int(port.group(1)), min(map(int, pids)))
+        else:
+            p = subprocess.run(["lsof", "-nP", "-a", "-u", str(os.getuid()), "-iTCP", "-sTCP:LISTEN", "-Fpn"],
+                               capture_output=True, text=True, timeout=20)
+            pid = 0
+            for line in p.stdout.splitlines():
+                if line.startswith("p"):
+                    pid = int(line[1:])
+                elif line.startswith("n") and line.rsplit(":", 1)[-1].isdigit():
+                    out.setdefault(int(line.rsplit(":", 1)[-1]), pid)
+        return {port: pid for port, pid in out.items() if pid in self.args}
+
+    def name(self, pid: int) -> str:
+        args = self.args.get(pid, "")
+        return "tmux" if args.startswith("tmux") else os.path.basename(args.split(" ")[0]).lstrip("-").lower()
+
+    def argv(self, pid: int) -> list[str]:
+        try:                                # Linux keeps the exact words; npm overwrites them with one string
+            words = [w for w in Path(f"/proc/{pid}/cmdline").read_bytes().decode().split("\0") if w]
+            if len(words) > 1:
+                return words
+        except OSError:
+            pass
+        try:
+            return shlex.split(self.args.get(pid, ""))
+        except ValueError:
+            return self.args.get(pid, "").split()
+
+    @staticmethod
+    def folder(pid: int) -> str:
+        try:
+            return os.readlink(f"/proc/{pid}/cwd")
+        except OSError:
+            p = subprocess.run(["lsof", "-a", "-d", "cwd", "-p", str(pid), "-Fn"], capture_output=True, text=True)
+            return next((x[1:] for x in p.stdout.splitlines() if x.startswith("n")), "")
+
+    def top(self, pid: int) -> tuple[int, bool]:
+        """(the process somebody started, e.g. `npm run dev` for vite's node; started by hand?)"""
+        top, at = pid, self.parent.get(pid, 0)
+        while at > 1 and at in self.args:
+            name = self.name(at)
+            if at == os.getpid() or "tap2term.py" in self.args[at]:
+                return top, True            # restarted by us earlier: still nobody's service
+            # A shell with a script or -c is part of the start command, one without is somebody's prompt.
+            by_hand = name in HOSTS or (name in SHELLS and re.fullmatch(r"\S+(\s+-(?!\w*c)\S+)*", self.args[at].strip()))
+            if by_hand or name == "systemd":
+                return top, bool(by_hand)
+            if name not in SHELLS:
+                top = at
+            at = self.parent.get(at, 0)
+        return top, False
+
+    def tree(self, pid: int) -> list[int]:
+        out = [pid]
+        for p in out:
+            out += [c for c, parent in self.parent.items() if parent == p and c not in out]
+        return out
+
+
+def port_open(port: int) -> bool:
+    for host in ("127.0.0.1", "::1"):
+        try:
+            with socket.create_connection((host, port), timeout=1):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def restart_server(key: str, server: dict) -> None:
+    """Stops the server on its port, if it is the one we know, and starts it again in the background."""
+    folder, port, command = Path(server["dir"]).expanduser().resolve(), server["port"], server["command"]
+    if not folder.is_dir():
+        raise Problem(f"no such folder: {folder}")
+    ps = Processes()
+    pid = ps.listening().get(port)
+    if pid is None and port_open(port):
+        raise Problem(f"port {port} belongs to another user, so it was left alone")
+    if pid is not None:
+        top, _ = ps.top(pid)
+        if ps.argv(top) != command or Path(ps.folder(top)).resolve() != folder:
+            raise Problem(f"port {port} is used by something else ({ps.args[top][:80]}), so it was left alone")
+        stop(ps.tree(top), port)
+    log = Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser() / "tap2term" / f"{key}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "wb") as out:            # its own session, so that it outlives this service
+        child = subprocess.Popen([os.environ.get("SHELL") or "/bin/sh", "-lic", "exec " + shlex.join(command)], cwd=folder,
+                                 stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+    threading.Thread(target=child.wait, daemon=True).start()
+    for _ in range(60):
+        time.sleep(0.5)
+        if port_open(port):
+            return
+        if child.returncode is not None:
+            break
+    last = [x.strip() for x in log.read_text(errors="replace").splitlines() if x.strip()][-1:]
+    raise Problem(f"it did not come up on port {port}: {last[0][:200] if last else 'no output'} (log: {log})")
+
+
+def stop(pids: list[int], port: int) -> None:
+    for sig, tries in ((signal.SIGTERM, 32), (signal.SIGKILL, 12)):
+        for pid in pids:
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError:
+                pass
+        for _ in range(tries):
+            time.sleep(0.25)
+            if not port_open(port):
+                return
+    raise Problem(f"the server on port {port} does not stop")
+
+
+def detect() -> list[dict]:
+    """Buttons for the development servers that run right now. Changes nothing."""
+    ps, found = Processes(), {}
+    pm2, launchd = pm2_apps(), launchd_jobs()
+    for port, pid in sorted(ps.listening().items()):
+        top, by_hand = ps.top(pid)
+        words = " ".join(dict.fromkeys((ps.args[pid], ps.args[top])))
+        label = next((name for rule, name in KINDS if rule.search(words)), None)
+        family = {pid, top, ps.parent.get(top)}
+        app = next((name for p, name in pm2.items() if p in family), None)
+        if not label and not app:
+            continue
+        folder = ps.folder(top)
+        if label == "Uvicorn" and uses_fastapi(folder):
+            label = "FastAPI"
+        unit = None if by_hand else systemd_unit(ps, pid)
+        job = None if by_hand else next((launchd[p] for p in family if p in launchd), None)
+        if app:
+            how, action = "pm2", {"command": ["pm2", "restart", app]}
+        elif unit:
+            how, action = "systemd", {"command": ["systemctl", "--user", "restart", unit]}
+        elif job:
+            how, action = "launchd", {"command": ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{job}"]}
+        else:
+            how, action = "started by hand", {"server": {"dir": folder, "command": ps.argv(top), "port": port}}
+        name = f"{label or app} · {Path(folder).name or 'home'}"
+        # One server can hold several ports (hot reload, inspector): the lowest is the one to know.
+        found.setdefault(json.dumps(action if how != "started by hand" else [folder, ps.argv(top)]),
+                         {"how": how, "port": port, "button": {"id": slug(name), "label": f"Restart {name}", **action}})
+    for name, ports in containers():
+        found[name] = {"how": "container", "port": ports, "button": {
+            "id": slug(name), "label": f"Restart {name}", "command": [container_cli(), "restart", name]}}
+    out, ids = list(found.values()), set()
+    for x in out:
+        base, n = x["button"]["id"], 2
+        while x["button"]["id"] in ids:
+            x["button"]["id"], n = f"{base[:29]}-{n}", n + 1
+        ids.add(x["button"]["id"])
+        if x["how"] in ("systemd", "launchd", "pm2"):
+            x["button"]["check"] = f"http://localhost:{x['port']}/"
+    return out
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:32].strip("-") or "server"
+
+
+def uses_fastapi(folder: str) -> bool:
+    for name in ("pyproject.toml", "requirements.txt", "Pipfile"):
+        try:
+            if "fastapi" in (Path(folder) / name).read_text(errors="replace").lower():
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def systemd_unit(ps: Processes, pid: int) -> str | None:
+    """The user service that runs this process. A process left behind by a terminal still carries the
+    terminal's service (say herdr.service), so the service's main process must be one of its parents."""
+    try:
+        units = re.findall(r"/user@\d+\.service/(?:[^/\n]+\.slice/)*([^/\n]+\.service)", Path(f"/proc/{pid}/cgroup").read_text())
+    except OSError:
+        return None
+    if not units:
+        return None
+    try:
+        main = int(run(["systemctl", "--user", "show", "-p", "MainPID", "--value", units[-1]]).strip() or 0)
+    except (Problem, ValueError):
+        return None
+    while pid > 1 and pid != main:
+        pid = ps.parent.get(pid, 0)
+    return units[-1] if main and pid == main else None
+
+
+def launchd_jobs() -> dict[int, str]:
+    if platform.system() != "Darwin":
+        return {}
+    rows = [line.split("\t") for line in run(["launchctl", "list"]).splitlines()[1:]]
+    return {int(r[0]): r[2] for r in rows if len(r) == 3 and r[0].isdigit() and not r[2].startswith(("com.apple.", "application."))}
+
+
+def pm2_apps() -> dict[int, str]:
+    try:
+        return {a["pid"]: a["name"] for a in json.loads(run(["pm2", "jlist"], 10)) if a.get("pid")} if shutil.which("pm2") else {}
+    except (Problem, ValueError, KeyError, TypeError):
+        return {}
+
+
+def container_cli() -> str:
+    return "docker" if shutil.which("docker") else "podman"
+
+
+def containers() -> list[tuple[str, str]]:
+    """(name, ports) of running containers with a published port, databases left out."""
+    try:
+        rows = [x.split("\t") for x in run([container_cli(), "ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Ports}}"], 10).splitlines()]
+    except Problem:
+        return []
+    return [(r[0], ", ".join(sorted(set(re.findall(r":(\d+)->", r[2]))))) for r in rows
+            if len(r) == 3 and "->" in r[2] and not DATABASES.search(r[0] + " " + r[1])]
+
+
+# --- folders --------------------------------------------------------------------------------
+
+class Folders:
+    """Everything below root, without hidden folders, symlinks resolved before the check."""
+
+    def __init__(self, root: str):
+        self.root = Path(root).expanduser().resolve()
+
+    def get(self, rel: object) -> Path | None:
+        if not isinstance(rel, str) or len(rel) > 1024 or "\0" in rel:
+            return None
+        try:
+            p = (self.root / rel.lstrip("/")).resolve()
+            parts = p.relative_to(self.root).parts
+        except (ValueError, OSError, RuntimeError):
+            return None
+        return p if p.is_dir() and not any(x.startswith(".") for x in parts) else None
+
+    def rel(self, p: Path) -> str:
+        s = p.relative_to(self.root).as_posix()
+        return "" if s == "." else s
+
+    def listing(self, p: Path) -> dict:
+        try:
+            names = sorted((d.name for d in p.iterdir() if not d.name.startswith(".") and d.is_dir()), key=str.lower)
+        except OSError as e:
+            raise Problem(f"cannot list this folder: {e.strerror}") from None
+        names = [n for n in names if self.get(self.rel(p / n)) is not None] if len(names) < 500 else names
+        return {"path": self.rel(p), "parent": None if p == self.root else self.rel(p.parent), "dirs": names}
+
+
+# --- web ------------------------------------------------------------------------------------
+
+class App:
+    def __init__(self, cfg: dict, terminal=None):
+        self.cfg, self.terminal = cfg, terminal or terminal_for(cfg)
+        self.folders, self.titles = Folders(cfg["root"]), Titles(self.terminal)
+        self.buttons = {b["id"]: b for b in cfg["buttons"]}
+        self.last, self.lock, self.whois_cache = {}, threading.Lock(), {}
+
+    def user(self, peer: str, headers) -> str | None:
+        """Who is asking, or None. The proof comes from Tailscale, never from the page."""
+        if self.cfg["auth"] == "serve":     # `tailscale serve` strips these headers from outside requests
+            who = headers.get("Tailscale-User-Login") if peer in ("127.0.0.1", "::1") else None
+        else:
+            who = self._whois((headers.get("X-Real-IP") or "").strip()) if peer in self.cfg["trusted_proxies"] else None
+        return who if who and who in self.cfg["allowed_users"] else None
+
+    def _whois(self, ip: str) -> str | None:
+        if not re.fullmatch(r"[0-9a-fA-F.:]{3,45}", ip):
+            return None
+        at, who = self.whois_cache.get(ip, (-1e9, None))
+        if time.monotonic() - at > 60:
+            try:
+                who = json.loads(run([tailscale_cli(), "whois", "--json", ip], 5))["UserProfile"]["LoginName"]
+            except (Problem, ValueError, KeyError, TypeError):
+                who = None
+            self.whois_cache[ip] = (time.monotonic(), who)
+        return who
+
+    def cooldown(self, key: str, seconds: int, take: bool = False) -> int:
+        with self.lock:
+            left = seconds - (time.monotonic() - self.last.get(key, -1e9))
+            if left <= 0 and take:
+                self.last[key] = time.monotonic()
+            return max(0, int(left) + 1) if left > 0 else 0
+
+    def status(self, user: str) -> dict:
+        def rel(path):
+            p = self.folders.get(os.path.relpath(Path(path).expanduser().resolve(), self.folders.root))
+            return None if p is None else self.folders.rel(p)
+        favorites = [{"label": f.get("label") or Path(f["path"]).name, "path": rel(f["path"])} for f in self.cfg["favorites"]]
+        return {"user": user, "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
+                "favorites": [f for f in favorites if f["path"] is not None],
+                "buttons": [{"id": b["id"], "label": b.get("label") or b["id"], "up": is_up(b),
+                             "cooldown": self.cooldown(b["id"], BUTTON_COOLDOWN_S)} for b in self.cfg["buttons"]]}
+
+    def start(self, rel: object) -> tuple[int, dict]:
+        folder = self.folders.get(rel)
+        if folder is None:
+            return 404, {"error": "no such folder"}
+        wait = self.cooldown(":start", START_COOLDOWN_S, take=True)
+        if wait:
+            return 429, {"error": f"just started one, try again in {wait} s"}
+        made = start_session(self.cfg, folder, self.terminal)
+        self.titles.watch(made["target"], made["name"])
+        return 201, {"url": made["url"], "name": made["name"]}
+
+    def mkdir(self, rel: object, name: object) -> tuple[int, dict]:
+        parent = self.folders.get(rel)
+        if parent is None:
+            return 404, {"error": "no such folder"}
+        if not isinstance(name, str) or not NAME.match(name):
+            return 400, {"error": "letters, digits, spaces, dots, dashes only"}
+        try:
+            (parent / name).mkdir()
+        except FileExistsError:
+            return 409, {"error": "exists already"}
+        except OSError as e:
+            return 500, {"error": e.strerror or "failed"}
+        return 201, {"path": self.folders.rel(parent / name)}
+
+    def press(self, key: str) -> tuple[int, dict]:
+        button = self.buttons.get(key)
+        if button is None:
+            return 404, {"error": "no such button"}
+        wait = self.cooldown(key, BUTTON_COOLDOWN_S, take=True)
+        if wait:
+            return 429, {"error": f"just pressed, try again in {wait} s"}
+        if "server" in button:
+            restart_server(button["id"], button["server"])
+        else:
+            run([os.path.expanduser(x) for x in button["command"]], timeout=60)
+        return 200, {"ok": True}
+
+
+def probe(url: str | None) -> bool | None:
+    if not url:
+        return None
+    try:
+        with urllib.request.urlopen(url, timeout=2) as r:
+            return r.status < 500
+    except urllib.error.HTTPError as e:
+        return e.code < 500
+    except (OSError, ValueError):
+        return False
+
+
+def is_up(button: dict) -> bool | None:
+    if button.get("check") or "server" not in button:
+        return probe(button.get("check"))
+    return port_open(button["server"]["port"])
+
+
+def handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        server_version, sys_version = "tap2term", ""
+
+        def log_message(self, fmt, *args):
+            print(fmt % args, flush=True)
+
+        def reply(self, code: int, body: bytes | dict, ctype: str = "application/json") -> None:
+            body = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            for k, v in {"Content-Type": ctype, "Content-Length": str(len(body)), "Cache-Control": "no-store",
+                         "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+                         "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                         "connect-src 'self'; manifest-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'"}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            user = app.user(self.client_address[0], self.headers)
+            if not user:
+                return self.reply(403, {"error": "not allowed"})
+            url = urllib.parse.urlsplit(self.path)
+            try:
+                if url.path in STATIC:
+                    name, ctype = STATIC[url.path]
+                    return self.reply(200, (HERE / name).read_bytes(), ctype)
+                if url.path == "/status":
+                    return self.reply(200, app.status(user))
+                if url.path == "/dirs":
+                    p = app.folders.get(urllib.parse.parse_qs(url.query).get("path", [""])[0])
+                    return self.reply(404, {"error": "no such folder"}) if p is None else self.reply(200, app.folders.listing(p))
+            except Problem as e:
+                return self.reply(500, {"error": str(e)})
+            return self.reply(404, {"error": "not found"})
+
+        def do_POST(self):
+            user = app.user(self.client_address[0], self.headers)
+            if not user:
+                return self.reply(403, {"error": "not allowed"})
+            # No other website can send this header without a CORS permission we never give.
+            if self.headers.get("Origin") not in app.cfg["origins"] or self.headers.get("X-Tap2Term") != "1":
+                return self.reply(403, {"error": f"open the page at {app.cfg['origins'][0]}"})
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                data = json.loads(self.rfile.read(size)) if 0 < size <= MAX_BODY else {}
+                if not isinstance(data, dict):
+                    raise ValueError
+            except ValueError:
+                return self.reply(400, {"error": "bad request"})
+            try:
+                if self.path == "/session":
+                    code, body = app.start(data.get("path"))
+                elif self.path == "/mkdir":
+                    code, body = app.mkdir(data.get("path"), data.get("name"))
+                elif self.path.startswith("/button/"):
+                    code, body = app.press(self.path.removeprefix("/button/"))
+                else:
+                    code, body = 404, {"error": "not found"}
+            except Problem as e:
+                code, body = 500, {"error": str(e)}
+            print(f"{user} {self.path} {data.get('path', '')!r}: {code} {body.get('error', '')}", flush=True)
+            return self.reply(code, body)
+    return Handler
+
+
+def serve() -> None:
+    app = App(load_config())
+    app.titles.start()
+    server = ThreadingHTTPServer((app.cfg["bind"], app.cfg["port"]), handler(app))
+    print(f"tap2term on {app.cfg['bind']}:{app.cfg['port']}, open {app.cfg['origins'][0]}", flush=True)
+    server.serve_forever()
+
+
+# --- setup ----------------------------------------------------------------------------------
+
+def tailscale_cli() -> str:
+    return shutil.which("tailscale") or "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+
+
+def ask(question: str, options: dict[str, str], default: str) -> str:
+    print(f"\n{question}")
+    keys = list(options)
+    for i, k in enumerate(keys, 1):
+        print(f"  {i}. {options[k]}{'  [Enter]' if k == default else ''}")
+    while True:
+        got = input("> ").strip()
+        if not got:
+            return default
+        if got.isdigit() and 1 <= int(got) <= len(keys):
+            return keys[int(got) - 1]
+
+
+def me_on_tailscale() -> tuple[str, str]:
+    """(login name, this computer's tailnet name); empty strings when unknown."""
+    try:
+        d = json.loads(run([tailscale_cli(), "status", "--json"]))
+        me = d["Self"]
+        login = "" if me.get("Tags") else d["User"][str(me["UserID"])]["LoginName"]
+        return login, me["DNSName"].rstrip(".")
+    except (Problem, ValueError, KeyError, TypeError):
+        return "", ""
+
+
+def setup(a) -> None:
+    have = [t for t in TERMINALS if shutil.which(t.split("-")[0])]
+    if not have:
+        raise Problem("install herdr or tmux first")
+    if not shutil.which("claude"):
+        raise Problem("install Claude Code first: claude is not on your PATH")
+    old = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+    talk = sys.stdin.isatty() and not a.yes
+    terminal = a.terminal or old.get("terminal") or have[0]
+    permissions = a.permissions or old.get("permissions") or "settings"
+    if talk and not a.terminal:
+        terminal = ask("Where should a session open?", {t: TERMINALS[t] for t in have}, terminal if terminal in have else have[0])
+    if talk and not a.permissions:
+        permissions = ask("When may Claude act without asking?", PERMISSIONS, permissions)
+    login, host = me_on_tailscale()
+    users = a.user or old.get("allowed_users") or ([login] if login else [])
+    origin = a.origin or (None if a.https_port else (old.get("origins") or [None])[0]) \
+        or (f"https://{host}:{a.https_port or 8443}" if host else None)
+    projects = next((p for p in ("~/Projects", "~/projects", "~/code", "~/src", "~/dev") if Path(p).expanduser().is_dir()), "~")
+    cfg = old | {"terminal": terminal, "permissions": permissions, "claude": old.get("claude") or shutil.which("claude"),
+                 "start_dir": old.get("start_dir") or projects, "allowed_users": users, "origins": [origin] if origin else []}
+    buttons, known = list(cfg.get("buttons", [])), {b["id"] for b in cfg.get("buttons", [])}
+    if talk or a.button:
+        new = [x for x in detect() if x["button"]["id"] not in known]
+        missing = set(a.button or []) - {x["button"]["id"] for x in new} - known
+        if missing:
+            raise Problem(f"not running right now: {', '.join(sorted(missing))}. See `tap2term.py detect`")
+        if talk and new:
+            print("\nThese development servers run here. A button on your phone can restart them.")
+        for x in new:
+            if x["button"]["id"] in (a.button or []) or (talk and input(f"  {describe(x)}\n    Add it? [y/N] ").strip().lower() in ("y", "yes")):
+                buttons.append(x["button"])
+    cfg["buttons"] = buttons
+    problems = config_problems(cfg)
+    if problems:
+        raise Problem("; ".join(problems) + ". Is Tailscale running? Otherwise pass --user and --origin.")
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    CONFIG.chmod(0o600)
+    print(f"\nconfig   {CONFIG}")
+    if not a.no_service:
+        install_service()
+    port = (DEFAULTS | cfg)["port"]
+    print(f"page     {origin}  (only for {', '.join(users)})")
+    if (DEFAULTS | cfg)["auth"] == "serve":
+        at = urllib.parse.urlsplit(origin)
+        sudo = "sudo " if platform.system() == "Linux" else ""
+        print(f"\nLast step, publish it inside your tailnet:\n"
+              f"  {sudo}tailscale serve --bg --{at.scheme}={at.port or (443 if at.scheme == 'https' else 80)} http://127.0.0.1:{port}")
+    if urllib.parse.urlsplit(origin).scheme == "http":
+        print("note     Chrome on Android refuses http:// addresses. Switch on HTTPS certificates in Tailscale, or see\n"
+              "         \"Without tailscale serve\" in README.md")
+    print('Then open the page on your phone and choose "Add to home screen".')
+
+
+def describe(x: dict) -> str:
+    b = x["button"]
+    return f"{b['label']}  (port {x['port']}, {x['how']}): {shlex.join(b.get('command') or b['server']['command'])[:110]}"
+
+
+def service_file() -> Path:
+    if platform.system() == "Darwin":
+        return Path("~/Library/LaunchAgents/dev.tap2term.plist").expanduser()
+    return Path("~/.config/systemd/user/tap2term.service").expanduser()
+
+
+def install_service() -> None:
+    f, script, path = service_file(), Path(__file__).resolve(), os.environ.get("PATH", "")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if platform.system() == "Darwin":
+        import plistlib
+        log = str(Path("~/Library/Logs/tap2term.log").expanduser())
+        env = {"PATH": path, "SHELL": os.environ.get("SHELL", "/bin/zsh"), "TAP2TERM_CONFIG": str(CONFIG),
+               "LANG": os.environ.get("LANG", "en_US.UTF-8")}
+        f.write_bytes(plistlib.dumps({
+            "Label": "dev.tap2term", "ProgramArguments": [sys.executable, "-I", str(script), "serve"], "RunAtLoad": True,
+            "KeepAlive": True, "AbandonProcessGroup": True, "EnvironmentVariables": env, "StandardOutPath": log, "StandardErrorPath": log}))
+        gui = f"gui/{os.getuid()}"
+        subprocess.run(["launchctl", "bootout", f"{gui}/dev.tap2term"], capture_output=True)
+        for attempt in range(5):            # bootout returns before the old one is gone
+            try:
+                run(["launchctl", "bootstrap", gui, str(f)])
+                break
+            except Problem:
+                if attempt == 4:
+                    raise
+                time.sleep(1)
+    else:
+        q = lambda s: '"' + str(s).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
+        f.write_text(f"""[Unit]
+Description=Tap2Term: start Claude Code sessions from a phone
+After=network-online.target
+
+[Service]
+Environment={q('PATH=' + path)}
+Environment={q('SHELL=' + os.environ.get('SHELL', '/bin/sh'))}
+Environment={q('TAP2TERM_CONFIG=' + str(CONFIG))}
+Environment={q('LANG=' + os.environ.get('LANG', 'C.UTF-8'))}
+ExecStart={q(sys.executable)} -I {q(script)} serve
+Restart=always
+RestartSec=5
+# tmux and servers started by this service must survive its restart
+KillMode=process
+
+[Install]
+WantedBy=default.target
+""", encoding="utf-8")
+        run(["systemctl", "--user", "daemon-reload"])
+        run(["systemctl", "--user", "enable", "tap2term.service"])
+        run(["systemctl", "--user", "restart", "tap2term.service"])
+        linger = subprocess.run(["loginctl", "show-user", str(os.getuid()), "-p", "Linger", "--value"], capture_output=True, text=True)
+        if linger.stdout.strip() != "yes":
+            print("note     it stops when you log out; to keep it running: loginctl enable-linger")
+    print(f"service  {f}")
+
+
+def uninstall() -> None:
+    f = service_file()
+    if platform.system() == "Darwin":
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/dev.tap2term"], capture_output=True)
+    else:
+        subprocess.run(["systemctl", "--user", "disable", "--now", "tap2term.service"], capture_output=True)
+    f.unlink(missing_ok=True)
+    print(f"service removed; the config stays at {CONFIG}\nIf you published it: tailscale serve status, then turn that port off")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="tap2term", description="Start Claude Code sessions in your terminal from your phone.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("setup", help="write the config and install the service")
+    s.add_argument("--terminal", choices=TERMINALS)
+    s.add_argument("--permissions", choices=PERMISSIONS)
+    s.add_argument("--user", action="append", help="Tailscale login that may use the page (repeat for more)")
+    s.add_argument("--origin", help="the page's address, e.g. https://mac.tail1234.ts.net:8443")
+    s.add_argument("--https-port", type=int, help="the port of the page's address (default 8443)")
+    s.add_argument("--button", action="append", metavar="ID", help="add a button that `detect` suggests (repeat for more)")
+    s.add_argument("--no-service", action="store_true")
+    s.add_argument("--yes", action="store_true", help="ask nothing, take the defaults")
+    sub.add_parser("serve", help="run the web server")
+    sub.add_parser("start", help="start a session in a folder").add_argument("folder")
+    sub.add_parser("detect", help="list the development servers that run here").add_argument("--json", action="store_true")
+    sub.add_parser("check", help="check the config")
+    sub.add_parser("uninstall", help="remove the service")
+    a = p.parse_args()
+    try:
+        if a.cmd == "setup":
+            setup(a)
+        elif a.cmd == "serve":
+            serve()
+        elif a.cmd == "start":
+            folder = Path(a.folder).expanduser().resolve()
+            if not folder.is_dir():
+                raise Problem(f"no such folder: {folder}")
+            print(json.dumps(start_session(load_config(), folder)))
+        elif a.cmd == "detect":
+            found = detect()
+            if a.json:
+                print(json.dumps(found, indent=2, ensure_ascii=False))
+            else:
+                print("\n".join(f"{x['button']['id']}\n  {describe(x)}" for x in found) or "no development servers are running right now")
+        elif a.cmd == "check":
+            load_config()
+            print("config ok")
+        else:
+            uninstall()
+    except Problem as e:
+        sys.exit(f"tap2term: {e}")
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\nstopped")
+
+
+if __name__ == "__main__":
+    main()

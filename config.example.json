@@ -1,0 +1,43 @@
+{
+  "terminal": "herdr-space",
+  "permissions": "settings",
+  "start_dir": "~/Projects",
+  "favorites": [
+    {
+      "label": "My app",
+      "path": "~/Projects/my-app"
+    }
+  ],
+  "buttons": [
+    {
+      "id": "restart-api",
+      "label": "Restart API",
+      "command": [
+        "systemctl",
+        "--user",
+        "restart",
+        "my-api.service"
+      ],
+      "check": "http://localhost:8080/health"
+    },
+    {
+      "id": "vite-my-app",
+      "label": "Restart Vite · my-app",
+      "server": {
+        "dir": "/home/me/Projects/my-app",
+        "command": [
+          "npm",
+          "run",
+          "dev"
+        ],
+        "port": 5173
+      }
+    }
+  ],
+  "allowed_users": [
+    "you@example.com"
+  ],
+  "origins": [
+    "https://my-computer.tail1234.ts.net:8443"
+  ]
+}
