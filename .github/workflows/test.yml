@@ -5,13 +5,14 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ["3.9", "3.13"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python -m unittest discover tests
+      - uses: actions/checkout@v7
+      # uv, because GitHub's own setup no longer offers Python 3.9 everywhere
+      - run: pipx install uv
+      - run: uv run --no-project --python ${{ matrix.python }} python -m unittest discover tests

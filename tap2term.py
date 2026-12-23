@@ -362,9 +362,10 @@ class Processes:
         except OSError:
             pass
         try:
-            return shlex.split(self.args.get(pid, ""))
+            words = shlex.split(self.args.get(pid, ""))
         except ValueError:
-            return self.args.get(pid, "").split()
+            words = self.args.get(pid, "").split()
+        return mac_python(words, self.folder(pid)) if words and "/Python.app/" in words[0] else words
 
     @staticmethod
     def folder(pid: int) -> str:
@@ -395,6 +396,21 @@ class Processes:
         for p in out:
             out += [c for c, parent in self.parent.items() if parent == p and c not in out]
         return out
+
+
+def mac_python(words: list[str], folder: str) -> list[str]:
+    """On a Mac, Python from Homebrew or Xcode replaces itself with Python.app, and the virtual environment is no longer
+    in the command. This finds the python that was really started, or the restarted server would miss its packages."""
+    m = re.fullmatch(r"(.*/Versions/([\d.]+))/Resources/Python\.app/Contents/MacOS/Python", words[0])
+    if not m:
+        return words
+    script = Path(folder, words[1]) if len(words) > 1 and not words[1].startswith("-") else None
+    look = [script.parent] if script else []            # .venv/bin/uvicorn has its python next to it
+    look += [d / v / "bin" for d in (Path(folder), *Path(folder).parents) for v in (".venv", "venv")]
+    for python in [d / "python" for d in look] + [Path(m[1], "bin", f"python{m[2]}")]:
+        if python.exists():
+            return [str(python), *words[1:]]
+    return words
 
 
 def port_open(port: int) -> bool:

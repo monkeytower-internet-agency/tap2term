@@ -119,6 +119,18 @@ class Chains(unittest.TestCase):
                             ("node /home/me/invite/server.js", None), ("claude", None)):
             self.assertEqual(kind(words), want, words)
 
+    def test_mac_python_keeps_its_virtual_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fw, app = Path(tmp, "Python.framework/Versions/3.9"), Path(tmp, "code/api")
+            for f in (fw / "bin/python3.9", app / ".venv/bin/python", app / ".venv/bin/uvicorn", Path(tmp, "other/server.py")):
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.touch()
+            started, venv = f"{fw}/Resources/Python.app/Contents/MacOS/Python", str(app / ".venv/bin/python")
+            uvicorn = str(app / ".venv/bin/uvicorn")
+            self.assertEqual(t.mac_python([started, uvicorn, "main:app"], "/"), [venv, uvicorn, "main:app"])
+            self.assertEqual(t.mac_python([started, "-m", "uvicorn"], str(app)), [venv, "-m", "uvicorn"])
+            self.assertEqual(t.mac_python([started, "server.py"], f"{tmp}/other"), [str(fw / "bin/python3.9"), "server.py"])
+
     def test_databases_get_no_button(self):
         rows = "web\tnginx\t0.0.0.0:80->80/tcp\ndb\tpostgres:16\t0.0.0.0:5432->5432/tcp\njob\tapp\t\n"
         with mock.patch.object(t, "run", return_value=rows):
