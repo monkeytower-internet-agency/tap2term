@@ -88,6 +88,18 @@ Add what it suggests with `setup --button <id>`, or write your own:
 
 `command` is a list of words and runs without a shell. `check` is optional: it shows a green or red dot.
 
+## gcloud login
+
+Google Cloud logins expire, and `gcloud auth login` wants a terminal. This button does it from the phone:
+
+```json
+{"id": "gcloud", "label": "gcloud auth login", "gcloud_login": "you@example.com"}
+```
+
+**Log in** opens Google's page for that account. Copy the code it shows, go back to t2t and press **Paste**. The page says it
+worked for two seconds, then closes. Only that account is accepted, and it becomes gcloud's active account. The
+login on the computer waits 15 minutes for the code.
+
 ## Security
 
 This page starts an agent that can run commands on your computer. Treat it like SSH access.
@@ -97,7 +109,7 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder and press a button, nothing else. It cannot send a command or a prompt.
+- The phone can choose a folder, press a button and send the code of a gcloud login, nothing else. It cannot send a command or a prompt.
   Commands come only from your config file.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
 - Claude is started by its full path, so a shell alias that skips permission checks does not apply.

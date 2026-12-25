@@ -35,7 +35,9 @@ class FakeTerminal:
         return last
 
 
-class Web(unittest.TestCase):
+class Server(unittest.TestCase):
+    """A running page with one button, and `call` to use it."""
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -74,6 +76,8 @@ class Web(unittest.TestCase):
             raw, code = e.read(), e.code
         return code, json.loads(raw) if raw[:1] == b"{" else raw
 
+
+class Web(Server):
     def test_only_allowed_users_get_anything(self):
         for who in ("", "other@example.com"):
             for path in ("/", "/status", "/dirs", "/icon-192.png"):

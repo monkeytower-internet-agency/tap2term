@@ -32,6 +32,11 @@
         ],
         "port": 5173
       }
+    },
+    {
+      "id": "gcloud",
+      "label": "gcloud auth login",
+      "gcloud_login": "you@example.com"
     }
   ],
   "allowed_users": [
