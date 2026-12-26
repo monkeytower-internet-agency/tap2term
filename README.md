@@ -4,6 +4,8 @@
 
 Free and open source, under the [MIT licence](LICENSE). Website: [t2t.olaf-klein.de](https://t2t.olaf-klein.de)
 
+![Three phone screens: start a session in a project folder, restart servers and renew logins, put a key into a .env](.github/images/screens.png)
+
 Tap once on your phone. A normal, interactive Claude Code session opens in herdr or tmux on your
 computer, and the Claude app opens the same session on your phone. Work on it while you are out, then
 sit down at your desk and carry on in the terminal.

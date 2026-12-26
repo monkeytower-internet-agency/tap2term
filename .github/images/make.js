@@ -1,0 +1,45 @@
+// Draws screens.png (README) and site/og.png (link preview) from the real page and website, with made-up data.
+// npm i --no-save playwright && node .github/images/make.js
+const {chromium} = require(process.env.PLAYWRIGHT || 'playwright'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '../..'), type = f => ({html: 'text/html', png: 'image/png', woff2: 'font/woff2'})[f.split('.').pop()];
+const login = (id, label, who, up = true) => ({id, label, up, cooldown: 0, login: who, site: label, can: [], accounts: [{id: who, name: who, active: true}], link: null});
+const server = (id, label, up) => ({id, label: 'Restart ' + label, up, cooldown: 0});
+const answers = {
+  status: {user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
+    buttons: [server('vite', 'Vite · shop', true), server('api', 'FastAPI · api', false), login('claude', 'Claude', 'you@example.com'), login('github', 'GitHub', 'octocat'),
+      login('gcloud', 'gcloud', 'you@example.com', false), login('aws', 'AWS', 'you'), login('expo', 'Expo', 'octocat'), login('stripe', 'Stripe', 'Shop (test)')]},
+  dirs: {path: 'Projects/shop', parent: 'Projects', dirs: ['assets', 'docs', 'functions', 'site', 'tests']},
+  keys: {files: [{path: 'Projects/shop', file: '.env', label: '.env', new: false, names: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'SITE_URL'].map((name, i) => ({name, set: i > 1}))}], known: [], guess: {}},
+};
+(async () => {
+  const browser = await chromium.launch(process.env.CHROMIUM ? {executablePath: process.env.CHROMIUM} : {});
+  const serve = async (page, dir, index) => page.route('http://t2t.test/**', r => {
+    const name = new URL(r.request().url()).pathname.slice(1) || index;
+    if (answers[name]) return r.fulfill({json: answers[name]});
+    const f = path.join(root, dir, name); return fs.existsSync(f) ? r.fulfill({body: fs.readFileSync(f), contentType: type(f)}) : r.fulfill({status: 404});
+  });
+  const app = await (await browser.newContext({viewport: {width: 390, height: 780}, deviceScaleFactor: 2, reducedMotion: 'reduce'})).newPage(), shots = [];
+  await serve(app, '', 'page.html');
+  const shot = async caption => { await app.evaluate(() => document.activeElement.blur()); await app.waitForTimeout(150); shots.push([caption, (await app.screenshot()).toString('base64')]); };
+  await app.goto('http://t2t.test/'); await app.waitForSelector('#key:enabled'); await shot('Start a session');
+  await app.click('#bar'); await shot('Restart and log in');
+  await app.click('#grip'); await app.click('#key'); await app.waitForSelector('#kform');
+  await app.fill('#kname', 'STRIPE_SECRET_KEY'); await app.fill('#kvalue', 'sk_test_' + 'x'.repeat(24)); await shot('Add a key');
+
+  const font = fs.readFileSync(path.join(root, 'site/fonts/gabarito.woff2')).toString('base64');
+  const strip = await (await browser.newContext({viewport: {width: 1200, height: 800}, deviceScaleFactor: 1.5})).newPage();
+  await strip.setContent(`<style>@font-face{font-family:G;src:url(data:font/woff2;base64,${font});font-weight:400 900}
+    body{margin:0;height:800px;display:flex;justify-content:center;gap:52px;background:linear-gradient(#ff7f45,#ffb25c 70%,#ffd07a);font:800 30px G;color:#2a0f1c;text-align:center}
+    figure{margin:38px 0 0}figcaption{margin-bottom:18px}img{display:block;width:316px;border:10px solid #120a10;border-radius:42px;box-shadow:0 24px 40px #2a0f1c70}</style>` +
+    shots.map(([t, b]) => `<figure><figcaption>${t}</figcaption><img src="data:image/png;base64,${b}"></figure>`).join(''));
+  await strip.evaluate(() => document.fonts.ready); await strip.screenshot({path: path.join(__dirname, 'screens.png')});
+
+  const site = await (await browser.newContext({viewport: {width: 1200, height: 630}, reducedMotion: 'reduce'})).newPage();
+  await serve(site, 'site', 'index.html'); await site.goto('http://t2t.test/'); await site.click('.t2t');
+  await site.addStyleTag({content: `nav a,.cta,.wake{display:none!important}.hero{height:630px;padding-top:92px!important}.hero .in{align-items:start}.hero h1{font-size:50px;margin-top:26px}.free{margin-top:14px!important}
+    .hero ul{list-style:none;margin:18px 0 0;padding:0;font-size:24px;font-weight:700;line-height:1.55}.hero li:before{content:"✓";margin-right:.5em}`});
+  await site.evaluate(() => { document.activeElement.blur(); const l = document.querySelector('.hero .lead'), u = document.createElement('ul');
+    for (const t of ['Restart dev servers', 'Renew logins', 'Add API keys to a .env']) u.append(Object.assign(document.createElement('li'), {textContent: t})); l.replaceWith(u); });
+  await site.evaluate(() => document.fonts.ready); await site.waitForTimeout(200); await site.screenshot({path: path.join(root, 'site/og.png')});
+  await browser.close();
+})();

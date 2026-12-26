@@ -5,7 +5,7 @@ import unittest
 
 from test_tap2term import ME, Server, t
 
-SECRET = "sk_test_" + "a1B2" * 6 + "SfnG"
+SECRET = "sk_test_" + "a1B2" * 6 + "x7Qp"
 
 
 class Keys(Server):
@@ -22,7 +22,7 @@ class Keys(Server):
 
     def test_a_new_file_is_private(self):
         code, d = self.save()
-        self.assertEqual((code, d["ends"], d["notes"]), (200, "SfnG", []))
+        self.assertEqual((code, d["ends"], d["notes"]), (200, "x7Qp", []))
         self.assertEqual(self.env.read_text(), f"STRIPE_SECRET_KEY={SECRET}\n")
         self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
         self.assertEqual([p.name for p in self.dir.iterdir()], [".env"])
@@ -59,7 +59,7 @@ class Keys(Server):
         self.assertTrue(t.env_entries('K= "a"')["K"][2])
 
     def test_asks_when_it_looks_wrong(self):
-        for name, value in (("STRIPE_SECRET_KEY", "pk_test_" + "a" * 20), ("STRIPE_SECRET_KEY", "sk_test_...SfnG"), ("PUBLIC_STRIPE_KEY", SECRET)):
+        for name, value in (("STRIPE_SECRET_KEY", "pk_test_" + "a" * 20), ("STRIPE_SECRET_KEY", "sk_test_...x7Qp"), ("PUBLIC_STRIPE_KEY", SECRET)):
             code, d = self.save(value, name)
             self.assertEqual((code, d["ask"]), (409, ["doubt"]))
             self.assertFalse(self.env.exists())
