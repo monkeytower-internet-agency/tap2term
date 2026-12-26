@@ -2,12 +2,6 @@
   "terminal": "herdr-space",
   "permissions": "settings",
   "updates": true,
-  "models": [
-    "Oh",
-    "Om",
-    "Sx",
-    "Fh"
-  ],
   "start_dir": "~/Projects",
   "favorites": [
     {

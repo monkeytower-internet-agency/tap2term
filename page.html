@@ -6,8 +6,9 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-title" content="t2t"><meta name="theme-color" content="#0b84d8">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6570;--ok:#1a7f37;--bad:#c62828;--accent:#0b6fb8;--on:#fff;--line:#dfe3e8}
-@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}}
+:root{color-scheme:light;--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6570;--ok:#1a7f37;--bad:#c62828;--accent:#0b6fb8;--on:#fff;--line:#dfe3e8}
+@media (prefers-color-scheme:dark){:root:not([data-theme=day]){color-scheme:dark;--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}}
+:root[data-theme=night]{color-scheme:dark;--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0 auto;max-width:560px;height:100vh;height:100dvh;max-height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;padding:12px 16px}
 h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 10px;color:var(--muted);font-size:14px}
@@ -18,9 +19,11 @@ button,input,textarea,select{font:inherit;min-height:46px;border-radius:10px}
 button{width:100%;font-weight:600;padding:11px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
 #favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}#favs button{padding:8px}.split{display:flex;min-width:0}.split .main{flex:1;min-width:0;width:auto;border-radius:10px 0 0 10px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}.split .more{flex:none;width:46px;padding:0;border-radius:0 10px 10px 0;border-left:1px solid color-mix(in srgb,var(--on) 35%,transparent)}
-.code{display:inline-block;margin-left:7px;padding:0 6px;border-radius:6px;background:var(--on);color:var(--accent);font-size:14px;line-height:1.5}
-#with h2{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}#with h3{font-size:14px;color:var(--muted);margin:12px 0 6px}#with p{margin:0 0 8px;color:var(--muted);font-size:14px}.picks{display:flex;flex-wrap:wrap;gap:6px}.picks button{width:auto;flex:1 0 auto;min-height:44px;padding:6px 12px;font-weight:400;font-size:15px;color:var(--fg)}.picks button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
-#wprompt{display:block;width:100%;height:104px;resize:vertical}
+.split small{display:block;font-size:13px;line-height:1.3;opacity:.85}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.top h2{font-size:17px;margin:0;min-width:0;overflow-wrap:anywhere}.top button{flex:none;width:46px;background:none;color:var(--muted);font-size:18px;margin-right:-12px}
+.box{border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}.box:focus-within{border-color:var(--accent)}.box textarea{display:block;width:100%;height:116px;border:0;background:none;padding:12px;resize:none;outline:0}.box div{display:flex;justify-content:flex-end}.box button{width:auto;background:none;color:var(--accent);padding:0 14px}
+#wrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}#wrow label{font-size:14px;color:var(--muted);min-width:0}#wrow select{appearance:none;-webkit-appearance:none;width:100%;margin-top:4px;padding:0 32px 0 12px;font-size:16px;color:var(--fg);background:var(--bg) linear-gradient(45deg,transparent 50%,var(--muted) 50%) right 19px center/6px 6px no-repeat;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(-45deg,transparent 50%,var(--muted) 50%);background-position:right 19px center,right 13px center}#wrow select:disabled{opacity:.45}#wrow option{background:var(--card);color:var(--fg)}
+#wrow.hot select{border-color:var(--accent);background-color:color-mix(in srgb,var(--accent) 14%,var(--card));font-weight:600}#whint{min-height:20px;margin:8px 0 10px;font-size:14px;color:var(--muted)}
 .two{display:flex;gap:8px;margin:8px 0}.two button{padding:11px 4px;white-space:nowrap}
 input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 .list{border:1px solid var(--line);border-radius:10px;flex:1 1 0;height:0;min-height:96px;overflow:auto}
@@ -56,8 +59,16 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 #foot{display:flex;align-items:center;justify-content:center;gap:14px;flex:none;margin:6px 0 0;font-size:14px}#foot a{color:var(--accent);padding:6px 4px}#newer{width:auto;min-height:36px;padding:4px 12px}
 #update h2{font-size:17px;margin:0 0 4px}#update p{margin:0 0 10px;color:var(--muted);font-size:14px}#update a.open{display:block;text-align:center;padding:11px;margin-bottom:8px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
 .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
-</style></head><body>
-<h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
+#head{display:flex;align-items:center;justify-content:space-between}#theme{width:auto;min-height:40px;margin:-6px -8px -6px 0;padding:4px 8px;background:none;color:var(--muted);font-size:14px;font-weight:400}
+#theme::before{content:"";display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:2px solid;border-radius:50%;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}[data-theme=day] #theme::before{background:none}[data-theme=night] #theme::before{background:currentColor}
+</style><script>
+// Before the first paint, so that the page does not flash in the wrong colours.
+const THEMES = {system: 'System', day: 'Day', night: 'Night'};
+let theme = 'system'; try { theme = localStorage.getItem('theme') || theme; } catch (e) {}
+if (!THEMES[theme]) theme = 'system';
+document.documentElement.dataset.theme = theme;
+</script></head><body>
+<div id="head"><h1>Tap2Term</h1><button id="theme"></button></div><p class="sub" id="who">Connecting…</p>
 <div class="card" id="start"><div id="favs"></div>
 <div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
 <div class="two" id="row"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ Folder</button><button class="ghost" id="key" disabled>+ Key</button><button class="ghost" id="fopen" disabled>Files</button></div>
@@ -87,11 +98,10 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <h3>To the phone</h3><div id="fhere"></div></div>
 <div id="fone" hidden><h2 id="fname"></h2><img id="fbig" alt=""><a class="open" id="fget">Save to the phone</a><div class="two"><button class="ghost" id="fshare">Share</button><button class="ghost" id="fback">Back</button></div></div>
 <button class="ghost" id="fclose" style="margin-top:8px">Close</button></div>
-<div id="with" hidden><h2 id="wtitle"></h2>
-<h3>Model</h3><div class="picks" id="wfavs"></div><div id="wcustom" hidden><h3>Custom</h3><div class="picks" id="wmodel" role="group" aria-label="Model"></div><div class="picks" id="weffort" role="group" aria-label="Effort" style="margin-top:6px"></div></div>
-<h3>First prompt</h3><textarea id="wprompt" aria-label="First prompt" placeholder="empty: Claude waits for you"></textarea>
-<div class="two"><button class="ghost" id="wpaste">Paste</button><button class="ghost" id="wclear">Clear</button></div>
-<button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div><div class="two"><button class="ghost" id="wclose">Close</button></div></div>
+<div id="with" hidden><div class="top"><h2 id="wtitle"></h2><button id="wclose" aria-label="Close">✕</button></div>
+<div class="box"><textarea id="wprompt" aria-label="First prompt" placeholder="First prompt (empty: Claude waits for you)"></textarea><div><button id="wclear" hidden>Clear</button><button id="wpaste">Paste</button></div></div>
+<div id="wrow"><label>Model<select id="wmodel"></select></label><label>Effort<select id="weffort"></select></label></div>
+<p id="whint" role="status"></p><button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div></div>
 <div id="update" hidden><h2 id="utitle"></h2><p>Installs the signed release from GitHub on the computer and restarts t2t. Running sessions carry on.</p>
 <a class="open" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">What’s new</a><button id="ugo">Update now</button><div class="msg" id="umsg" role="status"></div>
 <div class="two"><button class="ghost" id="uclose">Close</button></div></div>
@@ -99,6 +109,9 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <script>
 const $ = id => document.getElementById(id), notes = {};
 let cur = null, first = true, busy = false;
+const drawTheme = () => { document.documentElement.dataset.theme = theme; $('theme').textContent = THEMES[theme]; $('theme').setAttribute('aria-label', 'Display: ' + theme + '. Tap to change'); };
+$('theme').onclick = () => { const all = Object.keys(THEMES); theme = all[(all.indexOf(theme) + 1) % all.length]; try { localStorage.setItem('theme', theme); } catch (e) {} drawTheme(); };
+drawTheme();
 const say = (t, bad) => { $('msg').textContent = t; $('msg').className = 'msg' + (bad ? ' bad' : ''); };
 const el = (tag, text, click) => { const e = document.createElement(tag); if (text) e.textContent = text; if (click) e.onclick = click; return e; };
 async function call(path, body) {
@@ -119,23 +132,23 @@ async function browse(path) {
   list.scrollTop = 0; $('up').disabled = cur.parent === null; $('key').disabled = $('fopen').disabled = false;
   drawStarts();
 }
-// Start buttons: a tap starts, the arrow or a long press opens the choice of model and prompt. The model stays with the folder, on this phone.
-const MODELS = {F: 'Fable', O: 'Opus', S: 'Sonnet', H: 'Haiku'}, EFFORTS = {l: 'low', m: 'medium', h: 'high', x: 'extra high', u: 'max'};
-let picked = {}, favorites = [], models = [], target = null, custom = false;
-try { picked = JSON.parse(localStorage.getItem('models')) || {}; } catch (e) {}
-const modelOf = path => /^[FOSH][lmhxu]?$/.test(picked[path]) ? picked[path] : '';
-const modelName = m => m ? MODELS[m[0]] + (m[1] ? ' ' + EFFORTS[m[1]] : '') : 'Default';
-function pick(path, m) {
-  if (m) picked[path] = m; else delete picked[path];
-  try { localStorage.setItem('models', JSON.stringify(picked)); } catch (e) {}
-  drawStarts(); drawWith();
-}
+// Start buttons: a tap starts, the arrow or a long press opens the choice of prompt and model. This phone remembers the model
+// of each folder, and the effort of each model.
+const MODELS = {F: 'Fable', O: 'Opus', S: 'Sonnet', H: 'Haiku'}, EFFORTS = {l: 'low', m: 'medium', h: 'high', x: 'xhigh', u: 'max'};
+let picked = {}, efforts = {}, favorites = [], target = null;
+try {
+  picked = JSON.parse(localStorage.getItem('models')) || {}; efforts = JSON.parse(localStorage.getItem('efforts')) || {};
+  for (const p in picked) { const [m, e] = String(picked[p]); picked[p] = m; if (e && !(m in efforts)) efforts[m] = e; }     // 1.1 kept "Oh" for a folder
+} catch (e) {}
+const keepPicks = () => { try { localStorage.setItem('models', JSON.stringify(picked)); localStorage.setItem('efforts', JSON.stringify(efforts)); } catch (e) {} };
+const modelOf = path => MODELS[picked[path]] ? picked[path] : '', effortOf = m => EFFORTS[efforts[m]] ? efforts[m] : '';
+const modelName = m => MODELS[m] + (effortOf(m) ? ' · ' + EFFORTS[effortOf(m)] : '');
 function starter(box, label, path) {
   const m = modelOf(path), b = el('button', 'Start in ' + label), more = el('button', '▾', () => openWith(label, path));
   let timer = null, held = false;
   const stop = () => { clearTimeout(timer); timer = null; };
-  b.className = 'main'; b.disabled = busy; more.className = 'more'; more.disabled = busy; more.setAttribute('aria-label', 'Model and prompt for ' + label);
-  if (m) { const c = el('span', m); c.className = 'code'; c.setAttribute('aria-label', 'with ' + modelName(m)); b.append(c); }
+  b.className = 'main'; b.disabled = busy; more.className = 'more'; more.disabled = busy; more.setAttribute('aria-label', 'Prompt and model for ' + label);
+  if (m) b.append(el('small', modelName(m)));
   b.onpointerdown = e => { held = false; stop(); if (e.button) return; const x = e.clientX, y = e.clientY;
     timer = setTimeout(() => { held = true; stop(); openWith(label, path); }, 500);
     b.onpointermove = v => { if (Math.hypot(v.clientX - x, v.clientY - y) > 10) stop(); }; };
@@ -149,27 +162,30 @@ function drawStarts() {
   if (cur) starter($('gobox'), cur.path.split('/').at(-1) || 'home folder', cur.path);
 }
 function openWith(label, path) {
-  target = {label, path}; custom = !!modelOf(path) && !models.includes(modelOf(path)); closeAccount();
+  target = {label, path}; closeAccount();
   $('wmsg').textContent = ''; $('with').hidden = false; drawWith(); if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0;
 }
 function drawWith() {
   if (!target) return;
-  const m = modelOf(target.path), chip = (text, on, f) => { const b = el('button', text, f); b.className = 'ghost'; b.setAttribute('aria-pressed', on); return b; };
+  const m = modelOf(target.path), fill = (box, list, on) => { box.replaceChildren(...list.map(([v, t]) => { const o = el('option', t); o.value = v; return o; })); box.value = on; };
   $('wtitle').textContent = 'Start in ' + target.label;
-  $('wfavs').replaceChildren(chip('Default', !m && !custom, () => { custom = false; pick(target.path, ''); }),
-    ...models.map(x => chip(modelName(x), x === m && !custom, () => { custom = false; pick(target.path, x); })), chip('Custom', custom, () => { custom = true; drawWith(); }));
-  $('wcustom').hidden = !custom;
-  $('wmodel').replaceChildren(...Object.keys(MODELS).map(k => chip(MODELS[k], m[0] === k, () => pick(target.path, k + (m[1] || '')))));
-  $('weffort').replaceChildren(chip('Default effort', !!m && !m[1], () => pick(target.path, (m[0] || 'O'))), ...Object.keys(EFFORTS).map(k => chip(EFFORTS[k], m[1] === k, () => pick(target.path, (m[0] || 'O') + k))));
-  $('wgo').textContent = 'Start' + (m ? ' with ' + modelName(m) : '') + ($('wprompt').value.trim() ? ' and this prompt' : '');
+  fill($('wmodel'), [['', 'Default'], ...Object.keys(MODELS).map(k => [k, k === m ? MODELS[k] : modelName(k)])], m);
+  fill($('weffort'), m ? [['', 'as in settings'], ...Object.entries(EFFORTS)] : [['', '–']], m && effortOf(m)); $('weffort').disabled = !m;
+  promptChanged();
 }
-$('wprompt').oninput = drawWith;
-$('wclear').onclick = () => { $('wprompt').value = ''; drawWith(); };
+function promptChanged() {      // the model matters most when Claude starts to work at once
+  const has = !!$('wprompt').value.trim(); $('wrow').classList.toggle('hot', has); $('wclear').hidden = !has;
+  $('whint').textContent = !has ? '' : 'Claude starts working at once, with ' + (modelOf(target.path) ? 'this model.' : 'the model from your settings.');
+}
+$('wmodel').onchange = () => { if ($('wmodel').value) picked[target.path] = $('wmodel').value; else delete picked[target.path]; keepPicks(); drawStarts(); drawWith(); };
+$('weffort').onchange = () => { efforts[modelOf(target.path)] = $('weffort').value; keepPicks(); drawStarts(); drawWith(); };
+$('wprompt').oninput = promptChanged;
+$('wclear').onclick = () => { $('wprompt').value = ''; promptChanged(); };
 $('wpaste').onclick = async () => {
   let t; try { t = await navigator.clipboard.readText(); } catch (e) { $('wmsg').textContent = 'Hold the field and choose Paste'; return; }
   const f = $('wprompt'); $('wmsg').textContent = t.length + f.value.length > 30000 ? 'Too long: 30000 letters at most' : t ? '' : 'The clipboard is empty';
   if (t && t.length + f.value.length <= 30000) f.value = f.value.trim() ? f.value.replace(/\s+$/, '') + '\n\n' + t : t;
-  drawWith();
+  promptChanged();
 };
 $('wgo').onclick = () => { const p = target.path, prompt = $('wprompt').value; $('sheet').close(); start(p, false, prompt); };
 $('wclose').onclick = () => $('sheet').close();
@@ -178,7 +194,7 @@ async function start(path, trust, prompt = '') {
   busy = true; drawStarts();
   say('Starting… this takes about 10 seconds');
   try {
-    const s = await call('session', {path, trust, model: modelOf(path), prompt}), a = el('a', 'Open ' + s.name);
+    const s = await call('session', {path, trust, model: modelOf(path) + effortOf(modelOf(path)), prompt}), a = el('a', 'Open ' + s.name);
     a.href = s.url; say(''); if (prompt) $('wprompt').value = ''; $('msg').append(a); location.href = s.url;
   } catch (e) { say(e.message, true); if (e.untrusted) { const b = el('button', 'Trust it and start', () => start(path, true, prompt)); b.style.marginTop = '8px'; $('msg').append(b); } }
   busy = false; drawStarts();
@@ -501,7 +517,7 @@ async function refresh() {
     const mine = login && !checking && d.buttons.find(b => b.id === login.id);
     if (mine && mine.waits && !mine.link) { if (mine.result === 'ok') loggedIn(mine.account); else { notes[mine.id] = mine.result || 'this login has ended, start again'; closeLogin(); refresh(); } }
     if (mine && mine.waits && mine.link) again(2000);
-    if (first) { first = false; favorites = d.favorites; models = d.models; drawStarts(); browse(d.start_dir);
+    if (first) { first = false; favorites = d.favorites; drawStarts(); browse(d.start_dir);
       let k = null; try { k = JSON.parse(sessionStorage.getItem('key')); } catch (e) {}
       if (k && !login) openKeys(k.path, k); }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }

@@ -74,7 +74,6 @@ choose "Add to home screen": the icon is called **t2t**.
 | `favorites` | folders with a button of their own |
 | `start_dir`, `root` | where the folder list opens, and the folder it can never leave (default: your home folder) |
 | `buttons` | restart buttons and your own, see below |
-| `models` | your favourite models, [see below](#model-and-first-prompt) (default: `["Oh", "Om", "Sx", "Fh"]`) |
 | `trust_folders` | `true`: always trust a new folder instead of asking on the phone (default: `false`) |
 | `claude_args` | extra words for the `claude` command, for example `["--model", "opus"]` |
 | `allowed_users` | Tailscale logins that may use the page |
@@ -87,18 +86,13 @@ choose "Add to home screen": the icon is called **t2t**.
 
 A tap on **Start in …** starts at once. The arrow next to it, or a long press on the button, opens the choice:
 
-- **Model:** your favourites, or **Custom** for any model and effort. The button then shows it in short, for example **Oh** for Opus with high
-  effort. The phone remembers it for each folder. **Default** shows nothing and uses your Claude Code settings.
 - **First prompt:** type or paste it, for example the one another session wrote for the next ticket, and Claude begins with it. Slash commands
   work too. It is used once; a plain tap on the button never sends it. 30,000 letters at most.
+- **Model:** Fable, Opus, Sonnet or Haiku, always the newest version. **Default** uses your Claude Code settings.
+- **Effort:** low, medium, high, xhigh or max. t2t remembers the last effort of each model, like Claude Code does.
 
-Favourites are two letters in the config, such as `"models": ["Oh", "Sx"]`:
-
-| Model | Effort |
-| :-- | :-- |
-| `F` Fable, `O` Opus, `S` Sonnet, `H` Haiku | `l` low, `m` medium, `h` high, `x` extra high, `u` max, nothing: as in your settings |
-
-Always the newest version of the model is used. The choice holds for that session only and changes no settings.
+The phone remembers the model for each folder, and the button shows it, for example **Opus · high**. The choice holds for the session you
+start and changes no settings on the computer; you can still switch the model in the session.
 
 ## Restart buttons
 
@@ -233,6 +227,7 @@ tailnet address; Tap2Term then asks `tailscale whois` who that is.
 
 ## Good to know
 
+- **Day or night:** the button at the top right of the page switches the display between System (follows the phone), Day and Night.
 - **Mac:** a tmux server that was started over SSH cannot read the keychain, so Claude looks logged out in it.
   Start tmux from a normal terminal window, or let Tap2Term start it.
 - **New folders:** Claude asks once per folder whether you trust it, because files in it can run code. t2t shows the question on the

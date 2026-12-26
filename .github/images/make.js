@@ -5,7 +5,7 @@ const root = path.join(__dirname, '../..'), type = f => ({html: 'text/html', png
 const login = (id, label, who, up = true) => ({id, label, up, cooldown: 0, login: who, site: label, can: [], accounts: [{id: who, name: who, active: true}], link: null});
 const server = (id, label, up) => ({id, label: 'Restart ' + label, up, cooldown: 0});
 const answers = {
-  status: {version: '1.1', update: null, models: ['Oh', 'Om', 'Sx'], user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
+  status: {version: '1.2', update: null, user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
     buttons: [server('vite', 'Vite · shop', true), server('api', 'FastAPI · api', false), login('claude', 'Claude', 'you@example.com'), login('github', 'GitHub', 'octocat'),
       login('gcloud', 'gcloud', 'you@example.com', false), login('aws', 'AWS', 'you'), login('expo', 'Expo', 'octocat'), login('stripe', 'Stripe', 'Shop (test)')]},
   dirs: {path: 'Projects/shop', parent: 'Projects', dirs: ['assets', 'docs', 'functions', 'site', 'tests']},
@@ -21,11 +21,11 @@ const answers = {
     const f = path.join(root, dir, name); return fs.existsSync(f) ? r.fulfill({body: fs.readFileSync(f), contentType: type(f)}) : r.fulfill({status: 404});
   });
   const context = await browser.newContext({viewport: {width: 390, height: 780}, deviceScaleFactor: 2, reducedMotion: 'reduce'}), app = await context.newPage(), shots = [];
-  await context.addInitScript(() => localStorage.setItem('models', JSON.stringify({'Projects/shop': 'Oh', 'Projects/api': 'Sx'})));
+  await context.addInitScript(() => localStorage.setItem('models', JSON.stringify({'Projects/shop': 'Oh', 'Projects/api': 'Sh'})));
   await serve(app, '', 'page.html');
   const shot = async caption => { await app.evaluate(() => document.activeElement.blur()); await app.waitForTimeout(150); shots.push([caption, (await app.screenshot()).toString('base64')]); };
   await app.goto('http://t2t.test/'); await app.waitForSelector('#key:enabled'); await shot('Start a session');
-  await app.click('#favs .more'); await app.fill('#wprompt', 'Work on ticket 42: the date picker is empty in Safari. Read docs/dates.md first.'); await shot('Model and prompt'); await app.click('#wclose');
+  await app.click('#favs .more'); await app.fill('#wprompt', 'Work on ticket 42: the date picker is empty in Safari. Read docs/dates.md first.'); await shot('Prompt and model'); await app.click('#wclose');
   await app.click('#bar'); await shot('Restart and log in');
   await app.click('#grip'); await app.click('#key'); await app.waitForSelector('#kform');
   await app.fill('#kname', 'STRIPE_SECRET_KEY'); await app.fill('#kvalue', 'sk_test_' + 'x'.repeat(24)); await shot('Add a key');
