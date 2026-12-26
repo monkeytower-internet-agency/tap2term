@@ -121,12 +121,16 @@ page, copy the code it shows, go back to t2t and press **Paste**. GitHub and Str
 shows a code for their page. Expo ends on a page that does not load; copy that page's address and paste it.
 
 - The dot is green while you are logged in. gcloud keeps an access token for up to an hour, so it can turn red that much late.
-- Another account than the one you set is reported as an error. For `gcloud_app_login` and `stripe_login` t2t cannot tell.
+- The button shows which account is in use. Tap it while logged in to renew the login, use another account or log out.
+  GitHub and gcloud keep several accounts and log out one at a time. The Stripe CLI logs out of all its accounts at once;
+  **Add or remove accounts** opens Stripe's page where you choose which ones it may use.
+- **Log in** expects the account you set and reports another one. For `gcloud_app_login` and `stripe_login` t2t cannot tell.
 - The login on the computer waits 15 minutes.
 - **AWS:** the login ends after 12 hours at most. The profile needs a region (`aws configure set region eu-central-1 --profile default`)
   and must not hold access keys. The first login decides which AWS user the profile accepts.
 - **GitHub:** a new login has gh's standard rights. If yours has more, name them: `"scopes": "project,workflow"`.
-- **Expo:** `eas` starts no new login while you are logged in; run `eas logout` first to change the account.
+- **Expo:** `eas` starts no new login while you are logged in; log out first to change the account.
+- **GitHub** needs gh 2.81 or newer.
 
 ## Security
 
@@ -137,7 +141,7 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder, press a button and send the code of a login, nothing else. It cannot send a command or a prompt.
+- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, nothing else. It cannot send a command or a prompt.
   Commands come only from your config file.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
 - Claude is started by its full path, so a shell alias that skips permission checks does not apply.

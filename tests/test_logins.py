@@ -12,6 +12,9 @@ from test_tap2term import ME, Server, t
 FAKE = f"""#!{sys.executable}
 import sys
 import os
+if 'list' in sys.argv:
+    print('[{{"account": "x@example.com", "status": "ACTIVE"}}]')
+    sys.exit()
 if 'print-access-token' in sys.argv:
     sys.exit(0 if os.path.exists(sys.argv[0] + '.ok') else 'ERROR: Reauthentication failed.')
 open(sys.argv[0] + '.args', 'w').write(' '.join(sys.argv[1:]))
@@ -123,7 +126,9 @@ FAKE_AWS = f"""#!{sys.executable}
 import sys
 import os
 if 'get-caller-identity' in sys.argv:
-    sys.exit(0 if os.path.exists(sys.argv[0] + '.ok') else "aws: [ERROR]: Your session has expired.")
+    if not os.path.exists(sys.argv[0] + '.ok'):
+        sys.exit("aws: [ERROR]: Your session has expired.")
+    sys.exit(print('{{"Arn": "arn:aws:iam::123456789012:user/me"}}'))
 assert sys.argv[1:] == ['login', '--remote', '--profile', 'work']
 print('Please visit the following URL:\\n\\nhttps://eu-central-1.signin.aws.amazon.com/v1/authorize?a=1&b=2\\n')
 code = input('Enter the authorization code displayed in your browser: ')
@@ -163,7 +168,9 @@ class AwsLogin(Server):
         self.assertEqual(self.call("/login/aws", {})[1]["link"], "https://eu-central-1.signin.aws.amazon.com/v1/authorize?a=1&b=2")
         code = "c3RhdGU9" + "aB+/" * 1000 + "=="        # base64, and long
         self.assertEqual(self.call("/login/aws/code", {"code": code}), (200, {"account": "AWS profile work"}))
-        self.assertTrue(self.checked()["up"])
+        d = self.checked()
+        self.assertTrue(d["up"])
+        self.assertEqual([a["name"] for a in d["accounts"]], ["user/me 123456789012"])
 
     def test_refused(self):
         for code, why in (("bad-code-123", "Failed to decode the verification code."),
@@ -181,9 +188,16 @@ class AwsLogin(Server):
 
 
 FAKE_GH = f"""#!{sys.executable}
-import os, sys, time
+import json, os, sys, time
+ok = sys.argv[0] + '.ok'
+names = open(ok).read().split() if os.path.exists(ok) else []       # the first one is active
 if 'status' in sys.argv:
-    sys.exit(print('  Logged in to github.com account ' + open(sys.argv[0] + '.ok').read()) if os.path.exists(sys.argv[0] + '.ok') else 1)
+    print(json.dumps({{'hosts': {{'github.com': [{{'login': n, 'active': n == names[0]}} for n in names]}}}}))
+    sys.exit(0 if names or '--json' in sys.argv else 1)
+if 'switch' in sys.argv or 'logout' in sys.argv:
+    names.remove(sys.argv[-1])
+    open(ok, 'w').write(' '.join([sys.argv[-1]] * ('switch' in sys.argv) + names))
+    sys.exit()
 open(sys.argv[0] + '.args', 'w').write(' '.join(sys.argv[1:]))
 print('! First copy your one-time code: AB12-CD34', flush=True)
 print('Open this URL to continue in your web browser: https://github.com/login/device', flush=True)
@@ -239,7 +253,7 @@ class OtherLogins(Server):
     def test_github_shows_a_code_and_ends_by_itself(self):
         gh = self.add("gh", FAKE_GH, {"github_login": "octocat", "scopes": "project,workflow"})
         d = self.call("/login/x", {})[1]
-        self.assertEqual((d["link"], d["device"]), ("https://github.com/login/device", "AB12-CD34"))
+        self.assertEqual((d["link"], d["device"]), ("https://github.com/login/device?user_code=AB12-CD34", "AB12-CD34"))
         self.assertTrue(Path(f"{gh}.args").read_text().endswith("--scopes project,workflow"))
         self.assertEqual((self.state()["device"], self.state()["waits"]), ("AB12-CD34", True))
         self.assertEqual(self.call("/login/x/code", {"code": "4/good-code_123"})[0], 400)
@@ -252,8 +266,44 @@ class OtherLogins(Server):
         gh = self.add("gh", FAKE_GH, {"github_login": "octocat"})
         self.call("/login/x", {})
         self.assertEqual(self.approve(gh, "octocat-2")["result"], "that is another account than octocat")
+        self.assertEqual(self.names(), [("octocat-2", True)])       # the button shows who is in use
+
+    def names(self):
         self.app.checks["x"].thread.join(10)
-        self.assertFalse(self.state()["up"])
+        return [(a["name"], a["active"]) for a in self.state()["accounts"]]
+
+    def test_switch_and_log_out_one_account(self):
+        gh = self.add("gh", FAKE_GH, {"github_login": "octocat"})
+        Path(f"{gh}.ok").write_text("octocat work")
+        self.state()
+        self.assertEqual(self.names(), [("octocat", True), ("work", False)])
+        self.assertEqual(self.call("/login/x/switch", {"code": "work"})[0], 200)
+        self.assertEqual(self.names(), [("work", True), ("octocat", False)])
+        for bad in ("other", "--help", None):
+            self.assertEqual(self.call("/login/x/logout", {"code": bad})[0], 409)
+        self.assertEqual(self.call("/login/x/logout", {"code": "work"})[0], 200)
+        self.assertEqual(self.names(), [("octocat", True)])
+        self.assertEqual(self.call("/login/x/manage", {})[0], 404)
+        self.assertEqual(self.call("/login/api/logout", {})[0], 404)
+
+    def test_log_in_with_another_account(self):
+        gh = self.add("gh", FAKE_GH, {"github_login": "octocat"})
+        self.call("/login/x", {"way": "other"})
+        d = self.approve(gh, "octocat-2")
+        self.assertEqual((d["result"], d["account"]), ("ok", "octocat-2"))
+
+    def test_stripe_accounts(self):
+        shown = '{"account_id": "acct_1", "mode": "live", "authorized_accounts": [' \
+                '{"id": "acct_1", "name": "One", "modes": ["live", "test"]}, {"id": "acct_2", "name": "Two", "modes": ["live"]}]}'
+        self.assertEqual([(a["id"], a["name"], a["active"]) for a in t.stripe_accounts(shown)],
+                         [("acct_1:live", "One", True), ("acct_1", "One (test)", False), ("acct_2:live", "Two", False)])
+
+    def test_stripe_switches_with_live(self):
+        self.add("stripe", "", {"stripe_login": "default"})
+        self.app.checks["x"].found = [{"id": "acct_2:live", "name": "Two", "active": False}]
+        with mock.patch.object(t, "run") as run:
+            self.call("/login/x/switch", {"code": "acct_2:live"})
+        self.assertIn(["stripe", "switch", "context", "acct_2", "-p", "default", "--live"], [c.args[0] for c in run.call_args_list])
 
     def test_expo_takes_the_address_of_the_page_that_did_not_load(self):
         self.add("eas", FAKE_EAS, {"expo_login": "octo-expo"})
