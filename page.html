@@ -14,11 +14,11 @@ h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 10px;color:var(--muted);font-
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;flex:none}
 /* the folder list takes the height that is left, so everything fits on one screen */
 #start{flex:1 0 auto;display:flex;flex-direction:column}
-button,input{font:inherit;min-height:46px;border-radius:10px}
+button,input,textarea,select{font:inherit;min-height:46px;border-radius:10px}
 button{width:100%;font-weight:600;padding:11px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
-#favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}#favs button{padding:8px}.two{display:flex;gap:8px;margin:8px 0}
-input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+#favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}#favs button{padding:8px}.two{display:flex;gap:8px;margin:8px 0}.two button{padding:11px 4px;white-space:nowrap}
+input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 .list{border:1px solid var(--line);border-radius:10px;flex:1 1 0;height:0;min-height:96px;overflow:auto}
 .list button{background:transparent;color:var(--fg);font-weight:400;text-align:left;border-radius:0;border-bottom:1px solid var(--line)}
 .list button:last-child{border-bottom:0}.list p{color:var(--muted);margin:0;padding:12px}
@@ -29,7 +29,7 @@ input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:va
 #sheet{position:fixed;inset:auto 0 0;width:100%;max-width:560px;max-height:92dvh;margin:0 auto;padding:8px 16px 20px;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;background:var(--card);color:var(--fg);overflow:auto}
 #sheet::backdrop{background:#0009}#sheet[open]{animation:up .2s ease-out}@keyframes up{from{transform:translateY(100%)}}@media(prefers-reduced-motion:reduce){#sheet[open]{animation:none}}
 #grip{min-height:28px;padding:0;background:none}#grip::before{content:"";display:block;width:44px;height:4px;border-radius:2px;margin:auto;background:var(--muted)}
-#login:not([hidden])~#services,#login:not([hidden])~#account,#account:not([hidden])~#services{display:none}#services h2{font-size:14px;color:var(--muted);margin:10px 0 6px}#services h2:first-child{margin-top:0}
+#login:not([hidden])~#keys,#keys:not([hidden])~#account,#keys:not([hidden])~#services,#login:not([hidden])~#services,#login:not([hidden])~#account,#account:not([hidden])~#services{display:none}#services h2{font-size:14px;color:var(--muted);margin:10px 0 6px}#services h2:first-child{margin-top:0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 .tiles button{display:flex;align-items:center;gap:10px;padding:6px 12px;text-align:left;line-height:1.25}
 .tiles button>span:last-child{min-width:0;overflow-wrap:anywhere}.tiles small{display:block;font-weight:400;font-size:13px}.tiles .ghost{color:var(--fg);background:var(--bg)}
@@ -39,21 +39,34 @@ input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:va
 #login h2{font-size:17px;margin:0 0 4px}#login p{margin:0 0 10px;color:var(--muted);font-size:14px}
 #login a.open{display:block;text-align:center;padding:11px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
 #lok{color:var(--ok);font-weight:600;font-size:18px;text-align:center;padding:16px 0}
+#keys h2{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}#keys p{margin:0 0 10px;color:var(--muted);font-size:14px}#keys label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+#keys input,#keys select,#keys textarea{width:100%}#kname,#kvalue{font-family:ui-monospace,monospace}#kvalue{display:block;height:72px;resize:none;overflow-wrap:anywhere}#kvalue.hide{-webkit-text-security:disc}
+#kpick{display:flex;flex-wrap:wrap;gap:6px;max-height:148px;overflow:auto;margin-top:8px}#kpick:empty{display:none}#kpick button{width:auto;max-width:100%;min-height:40px;padding:6px 10px;font-size:14px;font-weight:400;overflow-wrap:anywhere;color:var(--fg)}
+#kask{margin:10px 0;padding:10px 12px;border:1px solid var(--bad);border-radius:10px}#kok{font-size:18px;font-weight:600;color:var(--ok);overflow-wrap:anywhere}
 .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
 </style></head><body>
 <h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
 <div class="card" id="start"><div id="favs"></div>
 <div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
-<div class="two"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ New folder</button></div>
-<div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto">Create</button></div>
+<div class="two"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ Folder</button><button class="ghost" id="key" disabled>+ Key</button></div>
+<div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto;padding:11px">Create</button></div>
 <button id="go" disabled>Start here</button><div class="msg" id="msg" role="status"></div></div>
 <button id="bar" hidden aria-haspopup="dialog"><span id="dots" aria-hidden="true"></span><b id="sum"></b><span aria-hidden="true">▲</span></button>
 <dialog id="sheet" aria-label="Services"><button id="grip" aria-label="Close"></button>
 <div id="login" hidden><div id="lform"><h2 id="ltitle"></h2><p id="lhow"></p><div id="ldevice" hidden></div>
 <div class="two" id="lcopyrow" hidden><button class="ghost" id="lcopy">Copy the code</button></div><a class="open" id="lopen" target="_blank" hidden></a>
-<div id="lpart"><div class="two"><input id="lcode" aria-label="Code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto">Paste</button></div>
+<div id="lpart"><div class="two"><input id="lcode" aria-label="Code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto;padding:11px">Paste</button></div>
 <button id="lgo">Log in</button></div><div class="two"><button class="ghost" id="lcancel">Cancel</button></div></div>
 <div id="lok" role="status" hidden></div><div class="msg" id="lmsg" role="status"></div></div>
+<div id="keys" hidden><div id="kform"><h2 id="ktitle"></h2><p>Goes straight into the file on the computer, not through the chat. This page cannot read keys back.</p>
+<div id="kfiles"><label for="kfile">File</label><select id="kfile"></select></div>
+<label for="kname">Name</label><input id="kname" placeholder="STRIPE_SECRET_KEY" maxlength="100" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"><div id="kpick"></div>
+<label for="kvalue">Value</label><textarea id="kvalue" class="hide" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+<div class="two"><button class="ghost" id="kpaste">Paste</button><button class="ghost" id="kshow">Show</button></div>
+<div id="kask" role="alert" hidden></div><button id="ksave">Save</button></div>
+<div id="kdone" hidden><div id="kok" role="status"></div><p id="knotes"></p><p>Programs read it when they start.</p>
+<button id="krestart" class="ghost">Restart a server</button><div class="two"><button class="ghost" id="kmore">Add another</button><button class="ghost" id="kclear">Clear clipboard</button></div></div>
+<div class="msg" id="kmsg" role="status"></div><div class="two"><button class="ghost" id="kback">Close</button></div></div>
 <div id="account" hidden></div><div id="services"></div></dialog>
 <script>
 const $ = id => document.getElementById(id), notes = {};
@@ -64,7 +77,7 @@ async function call(path, body) {
   const r = await fetch(path, body === undefined ? {cache: 'no-store'} :
     {method: 'POST', headers: {'X-Tap2Term': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), {status: r.status, untrusted: j.untrusted});
+  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), {status: r.status, untrusted: j.untrusted, ask: j.ask});
   return j;
 }
 async function browse(path) {
@@ -75,7 +88,7 @@ async function browse(path) {
   parts.forEach((x, i) => crumb.append(' / ', link(x, parts.slice(0, i + 1).join('/'))));
   list.replaceChildren(...cur.dirs.map(n => el('button', n, () => browse((cur.path ? cur.path + '/' : '') + n))));
   if (!cur.dirs.length) list.append(el('p', 'No folders in here'));
-  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('go').disabled = busy;
+  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('go').disabled = busy; $('key').disabled = false;
   $('go').textContent = 'Start in ' + (parts.at(-1) || 'home folder');
 }
 async function start(path, trust) {
@@ -161,10 +174,82 @@ $('lcancel').onclick = async () => {
   try { await call('login/' + id + '/cancel', {}); closeLogin(); } catch (e) { lsay(e.message, true); }
   checking = false;
 };
+// Keys: one value into a .env file on the computer. The value lives in the field only, and is gone when the sheet closes.
+let env = null, agreed = [], saving = false;
+const ksay = (t, bad) => { $('kmsg').textContent = t; $('kmsg').className = 'msg' + (bad ? ' bad' : ''); };
+const file = () => env.files[$('kfile').selectedIndex];
+const keyName = end => { const v = $('kname').value; if (env && file().names.some(n => n.name === v)) return v;
+  const n = v.toUpperCase().replace(/^\s+/, '').replace(/[\s-]+/g, '_').replace(/[^A-Z0-9_]/g, ''); return end ? n.replace(/_+$/, '') : n; };
+// The browser may drop this page while the other site is open. Keep the place, never the value.
+const remember = () => { try { env ? sessionStorage.setItem('key', JSON.stringify({path: env.path, label: file().label, name: keyName()})) : sessionStorage.removeItem('key'); } catch (e) {} };
+function unask() { agreed = []; $('kask').hidden = true; $('ksave').textContent = 'Save'; ksay(''); }
+async function openKeys(path, back) {
+  try { env = await call('keys?path=' + encodeURIComponent(path)); } catch (e) { remember(); return say(e.message, true); }
+  if (!env.files.length) { env = null; return say('The .env file here cannot be used from the phone', true); }
+  env.path = path; closeAccount(); unask();
+  $('ktitle').textContent = 'Key for ' + (path.split('/').at(-1) || 'home folder');
+  $('kfile').replaceChildren(...env.files.map(f => el('option', f.label + (f.new ? ' (new)' : ''))));
+  if (back) { $('kfile').selectedIndex = Math.max(0, env.files.findIndex(f => f.label === back.label)); }
+  $('kname').value = back ? back.name : ''; $('kvalue').value = '';
+  $('kfiles').hidden = env.files.length < 2; $('kform').hidden = false; $('kdone').hidden = true; $('keys').hidden = false;
+  hideValue(true); picks(); remember(); if (!$('sheet').open) $('sheet').showModal();
+}
+function closeKeys() { env = null; $('kvalue').value = ''; $('keys').hidden = true; unask(); remember(); }
+function hideValue(on) { $('kvalue').classList.toggle('hide', on); $('kshow').textContent = on ? 'Show' : 'Hide'; }
+function setName(n) { $('kname').value = n; unask(); picks(); remember(); }
+function picks() {      // names this project wants, then well-known ones
+  const q = keyName(), chip = (t, f) => { const b = el('button', t, f); b.className = 'ghost'; return b; };
+  const here = file().names.filter(n => n.name.toUpperCase().includes(q)), has = new Set(file().names.map(n => n.name));
+  const known = env.known.filter(k => !has.has(k.name));
+  const out = here.sort((a, b) => a.set - b.set).map(n => chip(n.name + (n.set ? ' ✓' : ''), () => setName(n.name)));
+  if (q) out.push(...known.filter(k => k.name.includes(q)).map(k => chip(k.name, () => setName(k.name))));
+  else out.push(...[...new Set(known.map(k => k.site))].map(s => chip(s + ' …', () => setName(known.find(k => k.site === s).name.split('_')[0] + '_'))));
+  $('kpick').replaceChildren(...(has.has(q) || known.some(k => k.name === q) ? [] : out));
+}
+function gotValue() {
+  unask(); const v = $('kvalue').value.trim(); if (keyName() || !v) return;
+  const line = v.match(/^(?:export\s+)?([A-Za-z_]\w*)\s*=/), start = Object.keys(env.guess).filter(s => v.startsWith(s)).sort((a, b) => b.length - a.length)[0];
+  if (line && !start) setName(line[1]); else if (start) { setName(env.guess[start]); ksay('Looks like ' + env.guess[start] + '. Change the name if that is wrong.'); }
+}
+$('key').onclick = () => cur && openKeys(cur.path);
+$('kfile').onchange = () => { unask(); picks(); remember(); };
+$('kname').oninput = e => {     // not while the keyboard is still composing a word: Android would type it twice
+  const n = keyName(), at = $('kname').selectionStart; if (!e.isComposing && n !== $('kname').value) { const cut = $('kname').value.length - n.length; $('kname').value = n; $('kname').setSelectionRange(at - cut, at - cut); }
+  unask(); picks(); remember(); };
+$('kname').onblur = () => { if (env) $('kname').value = keyName(true); };
+$('kvalue').oninput = gotValue;
+$('kshow').onclick = () => hideValue(!$('kvalue').classList.contains('hide'));
+$('kpaste').onclick = async () => {
+  try { $('kvalue').value = await navigator.clipboard.readText(); } catch (e) { return ksay('Hold the field and choose Paste', true); }
+  gotValue();
+};
+$('ksave').onclick = async () => {
+  if (saving) return;
+  const f = file(), name = $('kname').value = keyName(true), value = $('kvalue').value;
+  if (!name || !value.trim()) return ksay(name ? 'The value is missing' : 'The name is missing', true);
+  if (value.length > 5000) return ksay('That is too long for a key', true);
+  saving = true; $('ksave').disabled = true; ksay('Saving…');
+  try {
+    const d = await call('key', {path: f.path, file: f.file, name, value, yes: agreed});
+    $('kvalue').value = ''; unask(); $('kform').hidden = true; $('kdone').hidden = false;
+    $('kok').textContent = '✓ ' + d.name + ' saved in ' + f.label + (d.ends ? ', ends in ' + d.ends : '');
+    $('knotes').textContent = d.notes.map(n => n + '.').join(' '); $('krestart').hidden = !$('services').querySelector('[data-does=Restart]'); $('kclear').textContent = 'Clear clipboard';
+    try { sessionStorage.removeItem('key'); } catch (e) {}
+  } catch (e) {
+    ksay('');
+    if (e.ask) { agreed = agreed.concat(e.ask); $('kask').textContent = e.message; $('kask').hidden = false; $('ksave').textContent = String(e.ask) === 'replace' ? 'Replace it' : String(e.ask) === 'ignore' ? 'Add to .gitignore and save' : 'Save anyway'; }
+    else ksay(e.message, true);
+  }
+  saving = false; $('ksave').disabled = false;
+};
+$('kmore').onclick = () => openKeys(env.path, {label: file().label, name: ''});
+$('kclear').onclick = () => navigator.clipboard.writeText('').then(() => { $('kclear').textContent = 'Cleared'; }, () => ksay('The browser does not allow it', true));
+$('krestart').onclick = closeKeys;
+$('kback').onclick = () => $('sheet').close();
 const short = b => b.label.replace(/^Restart /, ''), group = b => b.login ? 'Log in' : /^Restart /.test(b.label) ? 'Restart' : 'Run';
 const dotOf = b => { const d = el('span'); d.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); d.hidden = b.up === null && !b.login; return d; };
 $('bar').onclick = () => $('sheet').showModal();
-$('sheet').onclose = closeAccount;
+$('sheet').onclose = () => { closeAccount(); closeKeys(); };
 $('grip').onclick = () => $('sheet').close();
 $('sheet').onclick = e => { if (e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) $('sheet').close(); };
 let grab = null;      // swipe down closes
@@ -212,7 +297,7 @@ function tile(b) {
     if (note) text.lastChild.className = 'note';
     if (b.up || b.login && b.up === null) go.className = 'ghost';
     go.disabled = b.cooldown > 0; go.setAttribute('aria-label', (does === 'Restart' ? b.label : does + ' ' + b.label) + (state && ', ' + state));
-    go.append(dot, text); return go;
+    go.dataset.does = does; go.append(dot, text); return go;
 }
 let soon = null;
 const again = ms => { clearTimeout(soon); soon = setTimeout(refresh, ms); };
@@ -227,7 +312,9 @@ async function refresh() {
     const mine = login && !checking && d.buttons.find(b => b.id === login.id);
     if (mine && mine.waits && !mine.link) { if (mine.result === 'ok') loggedIn(mine.account); else { notes[mine.id] = mine.result || 'this login has ended, start again'; closeLogin(); refresh(); } }
     if (mine && mine.waits && mine.link) again(2000);
-    if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir); }
+    if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir);
+      let k = null; try { k = JSON.parse(sessionStorage.getItem('key')); } catch (e) {}
+      if (k && !login) openKeys(k.path, k); }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }
 }
 refresh(); setInterval(refresh, 5000); document.addEventListener('visibilitychange', refresh);

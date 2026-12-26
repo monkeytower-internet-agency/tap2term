@@ -26,6 +26,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -163,7 +164,7 @@ LINK_WAIT_S, START_COOLDOWN_S, BUTTON_COOLDOWN_S, MAX_BODY = 40, 5, 20, 10240
 
 
 class Problem(Exception):
-    """Something to tell the user, in words."""
+    """Something to tell the user, in words. It is logged too: never put a key's value in one."""
 
 
 class Untrusted(Problem):
@@ -735,6 +736,250 @@ class Folders:
         return {"path": self.rel(p), "parent": None if p == self.root else self.rel(p.parent), "dirs": names}
 
 
+# --- keys -----------------------------------------------------------------------------------
+# The phone can add or replace one value in a folder's .env. It never gets a value back, only the names.
+
+ENV_FILE = re.compile(r"\.env(?:\.(?!example|sample|template|dist|bak|old|orig)[A-Za-z0-9_-]+)*|\.dev\.vars")
+EXAMPLES = (".env.example", ".env.sample", ".env.template", ".env.dist", "env.example", ".dev.vars.example")
+KEY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
+# These make a program run other code, and the page must not be able to send a command.
+RUNS_CODE = re.compile(r"PATH|SHELL|IFS|BASH_.*|PROMPT_COMMAND|EDITOR|VISUAL|PAGER|BROWSER|LD_.*|DYLD_.*|NODE_(OPTIONS|PATH)|PYTHON.*|PERL5.*|"
+                       r"RUBY(OPT|LIB)|GIT_(?:SSH.*|EXTERNAL_DIFF|ASKPASS|PAGER|EDITOR|CONFIG.*|EXEC_PATH|PROXY_COMMAND)|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|PHP_INI_SCAN_DIR|PHPRC|NPM_CONFIG_.*", re.I)
+MAX_VALUE, MAX_ENV = 4096, 1 << 20
+INVISIBLE = "\u200b\u200c\u200d\u2060\ufeff"
+# Common keys: the service, and how its values start where that is certain.
+KNOWN = {
+    "STRIPE_SECRET_KEY": ("Stripe", "sk_", "rk_"), "STRIPE_PUBLISHABLE_KEY": ("Stripe", "pk_"), "STRIPE_WEBHOOK_SECRET": ("Stripe", "whsec_"),
+    "PAYPAL_CLIENT_ID": ("PayPal",), "PAYPAL_CLIENT_SECRET": ("PayPal",),
+    "ANTHROPIC_API_KEY": ("Anthropic", "sk-ant-"), "OPENAI_API_KEY": ("OpenAI", "sk-"), "GEMINI_API_KEY": ("Gemini",),
+    "SUPABASE_URL": ("Supabase",), "SUPABASE_PUBLISHABLE_KEY": ("Supabase", "sb_publishable_"), "SUPABASE_SECRET_KEY": ("Supabase", "sb_secret_"),
+    "SUPABASE_ANON_KEY": ("Supabase",), "SUPABASE_SERVICE_ROLE_KEY": ("Supabase",),
+    "AWS_ACCESS_KEY_ID": ("AWS", "AKIA", "ASIA"), "AWS_SECRET_ACCESS_KEY": ("AWS",), "AWS_REGION": ("AWS",),
+    "CLOUDFLARE_API_TOKEN": ("Cloudflare",), "CLOUDFLARE_ACCOUNT_ID": ("Cloudflare",),
+    "GITHUB_TOKEN": ("GitHub", "ghp_", "github_pat_", "gho_", "ghs_"),
+    "RESEND_API_KEY": ("Resend", "re_"), "SENDGRID_API_KEY": ("SendGrid", "SG."), "SLACK_BOT_TOKEN": ("Slack", "xoxb-"),
+    "TWILIO_ACCOUNT_SID": ("Twilio", "AC"), "TWILIO_AUTH_TOKEN": ("Twilio",), "TELEGRAM_BOT_TOKEN": ("Telegram",),
+    "SENTRY_DSN": ("Sentry", "https://"), "DATABASE_URL": ("Database",),
+}
+GUESS = {start: name for name, (_, *starts) in KNOWN.items() for start in starts if start not in ("AC", "https://")}
+PUBLIC_VALUES = ("pk_", "sb_publishable_", "AKIA", "ASIA")
+PUBLIC_NAMES = re.compile(r"(?:NEXT_|NUXT_|EXPO_)?PUBLIC_|VITE_|REACT_APP_|GATSBY_")
+ASSIGN = re.compile(r"""([ \t]*(?:export[ \t]+)?)([A-Za-z_][\w.-]*)([ \t]*=[ \t]*?)"""
+                    r"""('[^']*'|"(?:\\.|[^"\\])*"|(?![ \t]*['"]).*?)([ \t]+\#.*|[ \t]*)""")
+OPENS = re.compile(r"""[ \t]*(?:export[ \t]+)?([A-Za-z_][\w.-]*)[ \t]*=[ \t]*(['"])(.*)""")
+
+
+def env_entries(text: str) -> dict[str, tuple[int, re.Match | None, bool]]:
+    """name: (line number, its parts or None if it is too odd to change, has a value). The last one wins, as in dotenv."""
+    out, lines, i = {}, [x.rstrip("\r") for x in text.split("\n")], 0
+    while i < len(lines):
+        m, opens = ASSIGN.fullmatch(lines[i]), OPENS.fullmatch(lines[i])
+        if m:
+            out[m[2]] = (i, m, m[4].strip() not in ("", "''", '""'))
+        elif opens:
+            out[opens[1]] = (i, None, True)
+            if opens[2] not in opens[3]:        # a value over several lines: skip to its end
+                i = next((n for n in range(i + 1, len(lines)) if opens[2] in lines[n]), i)
+        i += 1
+    return out
+
+
+def guess_name(value: str) -> str | None:
+    return GUESS.get(max((s for s in GUESS if value.startswith(s)), key=len, default=""))
+
+
+def clean_value(name: str, raw: str) -> tuple[str, list[str]]:
+    """The value without what copying adds, and what was taken off."""
+    notes, value = [], raw.translate({ord(c): None for c in INVISIBLE})
+    if value != raw:
+        notes.append("Removed invisible characters")
+    for where, cut in (("start", value[:len(value) - len(value.lstrip())]), ("end", value[len(value.rstrip()):])):
+        if cut and value.strip():
+            what = ["a line break"] * bool(set(cut) & set("\r\n")) + ["a space"] * bool(set(cut) - set("\r\n"))
+            notes.append(f"Removed {' and '.join(what)} at the {where}")
+    value = value.strip()
+    whole = re.match(rf"(?:export\s+)?{re.escape(name)}\s*=\s*", value)
+    if whole:
+        value = value[whole.end():]
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        notes.append(f"Removed {name}= in front")
+    return value, notes
+
+
+def quoted(value: str) -> str:
+    """As it must stand in the file. Bare where possible: `docker --env-file` keeps quotes as part of the value."""
+    if re.fullmatch(r"[A-Za-z0-9_./:@%+=,-]+", value):
+        return value
+    if "'" not in value:
+        return f"'{value}'"
+    if not re.search(r'["$`\\]', value):
+        return f'"{value}"'
+    raise Problem("this value mixes quotes and special characters, which programs read differently: enter it at the computer")
+
+
+def doubts(name: str, value: str) -> str | None:
+    """Why this is probably the wrong value for this name."""
+    if "..." in value or "\u2026" in value or "\u2022" in value:
+        return "This looks shortened, as a dashboard shows it. Use the copy button there to get the whole key."
+    guess, (site, *starts) = guess_name(value), KNOWN.get(name, ("",))
+    if starts and not value.startswith(tuple(starts)):
+        return f"{name} normally starts with {' or '.join(starts)}. " + (f"This looks like {guess}." if guess else "This one does not.")
+    if PUBLIC_NAMES.match(name) and guess and not value.startswith(PUBLIC_VALUES):
+        return f"This looks like a secret ({guess}), but values named {PUBLIC_NAMES.match(name)[0]}… end up in the web page, where everybody can read them."
+    return None
+
+
+def git_keeps(file: Path) -> str | None:
+    """None when the file stays out of git, "tracked" when git has it already, "open" when the next commit could take it."""
+    def git(*args):
+        try:                                    # no fsmonitor: a repository's settings must not run anything here
+            return subprocess.run(["git", "-C", str(file.parent), "-c", "core.fsmonitor=false", *args, "--", file.name],
+                                  capture_output=True, text=True, timeout=10, env=os.environ | {"LC_ALL": "C"})
+        except FileNotFoundError:
+            return None
+        except subprocess.TimeoutExpired:
+            raise Problem("git did not answer") from None
+    p = git("check-ignore", "-q")
+    if p is None or p.returncode == 0 or "not a git repository" in p.stderr:
+        return None
+    if p.returncode != 1:
+        raise Problem(f"git cannot tell whether it ignores {file.name}: {p.stderr.strip()[-200:]}")
+    return "tracked" if git("ls-files", "--error-unmatch").returncode == 0 else "open"
+
+
+def read_env(file: Path) -> str:
+    try:
+        if not file.exists():
+            return ""
+        if not file.is_file() or file.stat().st_size > MAX_ENV:
+            raise Problem(f"{file.name} is not a normal .env file")
+        return file.read_bytes().decode("utf-8")
+    except OSError as e:
+        raise Problem(f"cannot read {file.name}: {e.strerror}") from None
+    except UnicodeDecodeError:
+        raise Problem(f"{file.name} is not a text file") from None
+
+
+def write_env(file: Path, text: str) -> None:
+    """All or nothing. A new file is for this user only, an old one keeps its rights."""
+    tmp = None
+    try:
+        mode = file.stat().st_mode & 0o777 if file.exists() else 0o600
+        fd, tmp = tempfile.mkstemp(prefix=".env.", dir=file.parent)
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("utf-8"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, file)
+    except OSError as e:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+        raise Problem(f"cannot write {file.name}: {e.strerror}") from None
+
+
+class Keys:
+    def __init__(self, folders: Folders):
+        self.folders, self.lock = folders, threading.Lock()
+
+    def target(self, folder: Path, name: str) -> Path:
+        """The real file: a .env is often a link to another project's, which must be within reach too."""
+        real = (folder / name).resolve()
+        if self.folders.get(os.path.relpath(real.parent, self.folders.root)) != real.parent or not ENV_FILE.fullmatch(real.name):
+            raise Problem(f"{name} is a link to a place this page cannot reach")
+        return real
+
+    def look(self, folder: Path) -> dict:
+        """The .env files here and one level down, with the names in them and in their example. No values."""
+        files = []
+        below = [d for d in (self.folders.get(self.folders.rel(folder / n)) for n in self.folders.listing(folder)["dirs"]) if d]
+        for d in [folder] + [x for x in below if x.parent == folder]:
+            try:
+                there = {x.name for x in d.iterdir() if x.name.startswith((".", "env."))}
+            except OSError:
+                continue
+            wanted = [n for e in EXAMPLES if e in there for n in self.names(d / e)]
+            envs = sorted(n for n in there if ENV_FILE.fullmatch(n))
+            if ".env" not in envs and (d == folder or (wanted and not envs)):
+                envs.insert(0, ".env")
+            for name in envs:
+                try:
+                    has = {k: v[2] for k, v in env_entries(read_env(self.target(d, name))).items() if KEY_NAME.fullmatch(k)}
+                except Problem:
+                    continue
+                files.append({"path": self.folders.rel(d), "file": name, "label": ("" if d == folder else d.name + "/") + name, "new": name not in there,
+                              "names": [{"name": n, "set": has.get(n, False)} for n in dict.fromkeys([*wanted, *has])]})
+        return {"files": files, "known": [{"name": n, "site": site} for n, (site, *_) in KNOWN.items()], "guess": GUESS}
+
+    def names(self, example: Path) -> list[str]:
+        try:
+            return [n for n in env_entries(read_env(self.folders.root / example.resolve().relative_to(self.folders.root))) if KEY_NAME.fullmatch(n)]
+        except (Problem, ValueError, OSError):
+            return []
+
+    def save(self, rel: object, file: object, name: object, raw: object, yes: object) -> tuple[int, dict]:
+        folder = self.folders.get(rel)
+        if folder is None or not isinstance(file, str) or not ENV_FILE.fullmatch(file):
+            return 404, {"error": "no such file"}
+        if not isinstance(name, str) or not KEY_NAME.fullmatch(name):
+            return 400, {"error": "a name has letters, digits and _ only, and starts with a letter"}
+        if RUNS_CODE.fullmatch(name):
+            return 400, {"error": f"{name} can make programs run other code: set it at the computer"}
+        value, notes = clean_value(name, raw if isinstance(raw, str) else "")
+        if not value:
+            return 400, {"error": "the value is empty"}
+        if "\n" in value or "\r" in value:
+            return 400, {"error": "the value has several lines. Copy the key alone; a key that really has several lines must be entered at the computer"}
+        if len(value) > MAX_VALUE or not value.isprintable():
+            return 400, {"error": "that is not a key: too long, or with control characters"}
+        yes, written = yes if isinstance(yes, list) else [], quoted(value)
+        with self.lock:
+            real = self.target(folder, file)
+            text, git = read_env(real), git_keeps(real)
+            if git == "tracked":
+                return 400, {"error": f"{real.name} is part of the git repository, so the key would end up in its history. Choose another file"}
+            at, parts, has = env_entries(text).get(name, (None, None, False))
+            if at is not None and parts is None:
+                return 400, {"error": f"{name} is written over several lines or in an unusual way: change it at the computer"}
+            ask = {"doubt": doubts(name, value), "replace": f"{name} already has a value in {file}. The old one will be gone." if has else None,
+                   "ignore": f"Git does not ignore {real.name}, so the key could end up in a commit. t2t will add it to .gitignore." if git else None}
+            ask = {k: v for k, v in ask.items() if v and k not in yes}
+            if ask:
+                return 409, {"error": " ".join(ask.values()), "ask": list(ask)}
+            if git:
+                self.ignore(real)
+                notes.append(f"Added {real.name} to .gitignore")
+            end = "\r" if "\r\n" in text else ""
+            lines = text.split("\n")
+            if parts:
+                lines[at] = parts[1] + parts[2] + parts[3] + written + parts[5] + ("\r" if lines[at].endswith("\r") else "")
+            else:
+                if lines[-1].strip():
+                    lines[-1] = lines[-1].rstrip("\r") + end
+                else:
+                    lines.pop()
+                lines += [f"{name}={written}{end}", ""]
+            write_env(real, "\n".join(lines))
+        if value.startswith(("sk_live_", "rk_live_")):
+            notes.append("This is a live key: it moves real money")
+        return 200, {"name": name, "file": file, "ends": value[-4:] if len(value) >= 20 else "", "notes": notes}
+
+    @staticmethod
+    def ignore(file: Path) -> None:
+        rules = file.parent / ".gitignore"
+        try:
+            if rules.is_symlink():
+                raise Problem(".gitignore is a link: add the file to it at the computer")
+            old = rules.read_bytes() if rules.exists() else b""
+            with open(rules, "ab") as f:
+                f.write(b"\n" * bool(old and not old.endswith(b"\n")) + f"/{file.name}\n".encode())
+        except OSError as e:
+            raise Problem(f"cannot write .gitignore: {e.strerror}") from None
+        if git_keeps(file):
+            raise Problem(f"git still does not ignore {file.name}: look at .gitignore at the computer")
+
+
 # --- logins ---------------------------------------------------------------------------------
 
 def login_kind(button: dict) -> str | None:
@@ -932,6 +1177,7 @@ class App:
     def __init__(self, cfg: dict, terminal=None):
         self.cfg, self.terminal = cfg, terminal or terminal_for(cfg)
         self.folders, self.titles = Folders(cfg["root"]), Titles(self.terminal)
+        self.keys = Keys(self.folders)
         self.buttons = {b["id"]: b for b in cfg["buttons"]}
         self.last, self.lock, self.whois_cache = {}, threading.Lock(), {}
         self.logins, self.login_lock = {}, threading.Lock()
@@ -1120,9 +1366,9 @@ def handler(app: App):
                     return self.reply(200, (HERE / name).read_bytes(), ctype)
                 if url.path == "/status":
                     return self.reply(200, app.status(user))
-                if url.path == "/dirs":
-                    p = app.folders.get(urllib.parse.parse_qs(url.query).get("path", [""])[0])
-                    return self.reply(404, {"error": "no such folder"}) if p is None else self.reply(200, app.folders.listing(p))
+                if url.path in ("/dirs", "/keys"):
+                    p, show = app.folders.get(urllib.parse.parse_qs(url.query).get("path", [""])[0]), app.keys.look if url.path == "/keys" else app.folders.listing
+                    return self.reply(404, {"error": "no such folder"}) if p is None else self.reply(200, show(p))
             except Problem as e:
                 return self.reply(500, {"error": str(e)})
             return self.reply(404, {"error": "not found"})
@@ -1146,6 +1392,8 @@ def handler(app: App):
                     code, body = app.start(data.get("path"), data.get("trust") is True)
                 elif self.path == "/mkdir":
                     code, body = app.mkdir(data.get("path"), data.get("name"))
+                elif self.path == "/key":
+                    code, body = app.keys.save(data.get("path"), data.get("file"), data.get("name"), data.get("value"), data.get("yes"))
                 elif self.path.startswith("/button/"):
                     code, body = app.press(self.path.removeprefix("/button/"))
                 elif self.path.startswith("/login/"):
