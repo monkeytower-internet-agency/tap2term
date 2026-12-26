@@ -24,7 +24,7 @@ and [log in to gcloud](#gcloud-login), all from the phone.
 
 The missing half is reported to Anthropic
 ([anthropics/claude-code#94369](https://github.com/anthropics/claude-code/issues/94369)). If Claude Code learns to do
-this itself, the buttons are still worth having.
+this itself, t2t is still worth having for its extra features.
 
 ## What you need
 
