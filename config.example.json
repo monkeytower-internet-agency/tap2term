@@ -37,6 +37,11 @@
       "id": "gcloud",
       "label": "gcloud auth login",
       "gcloud_login": "you@example.com"
+    },
+    {
+      "id": "aws",
+      "label": "AWS",
+      "aws_login": "default"
     }
   ],
   "allowed_users": [

@@ -1,7 +1,8 @@
-"""The gcloud login button, against a stand-in for gcloud."""
+"""The gcloud and AWS login buttons, against stand-ins for gcloud and aws."""
 import os
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 from unittest import mock
 
@@ -35,7 +36,7 @@ class Login(Server):
         self.addCleanup(path.stop)
         button = {"id": "gc", "label": "gcloud", "gcloud_login": ME}
         self.app.buttons["gc"] = button
-        self.app.checks["gc"] = t.LoginCheck(ME)
+        self.app.checks["gc"] = t.LoginCheck("gcloud_login", ME)
         self.app.cfg["buttons"].append(button)
         self.addCleanup(lambda: [x.cancel() for x in self.app.logins.values()])
 
@@ -116,3 +117,81 @@ class Login(Server):
         self.assertEqual(t.config_problems(good | {"buttons": [button]}), [])
         for bad in ({"gcloud_login": "--x@y"}, {"gcloud_login": "me"}, {"gcloud_login": None}, {"command": ["a"]}):
             self.assertTrue(t.config_problems(good | {"buttons": [button | bad]}), bad)
+
+
+FAKE_AWS = f"""#!{sys.executable}
+import sys
+import os
+if 'get-caller-identity' in sys.argv:
+    sys.exit(0 if os.path.exists(sys.argv[0] + '.ok') else "aws: [ERROR]: Your session has expired.")
+assert sys.argv[1:] == ['login', '--remote', '--profile', 'work']
+print('Please visit the following URL:\\n\\nhttps://eu-central-1.signin.aws.amazon.com/v1/authorize?a=1&b=2\\n')
+code = input('Enter the authorization code displayed in your browser: ')
+if code.startswith('other'):
+    input('Profile work is already configured to use session a. Do you want to overwrite it to use b instead? (y/n): ')
+if not code.startswith('c3RhdGU9'):
+    sys.exit('aws: [ERROR]: Failed to decode the verification code.')
+open(sys.argv[0] + '.ok', 'w')
+"""
+
+
+class AwsLogin(Server):
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        aws = Path(tmp.name) / "aws"
+        aws.write_text(FAKE_AWS)
+        aws.chmod(0o755)
+        path = mock.patch.dict(os.environ, {"PATH": f"{tmp.name}{os.pathsep}{os.environ['PATH']}"})
+        path.start()
+        self.addCleanup(path.stop)
+        button = {"id": "aws", "label": "Amazon SES", "aws_login": "work"}
+        self.app.buttons["aws"] = button
+        self.app.checks["aws"] = t.LoginCheck("aws_login", "work")
+        self.app.cfg["buttons"].append(button)
+        self.addCleanup(lambda: [x.cancel() for x in self.app.logins.values()])
+
+    def checked(self):
+        self.call("/status")
+        self.app.checks["aws"].thread.join(10)
+        return self.call("/status")[1]["buttons"][-1]
+
+    def test_login(self):
+        d = self.checked()
+        self.assertEqual((d["login"], d["site"], d["up"]), ("AWS profile work", "AWS", False))
+        self.assertEqual(self.call("/login/aws", {}),
+                         (201, {"link": "https://eu-central-1.signin.aws.amazon.com/v1/authorize?a=1&b=2"}))
+        code = "c3RhdGU9" + "aB+/" * 1000 + "=="        # base64, and long
+        self.assertEqual(self.call("/login/aws/code", {"code": code}), (200, {"account": "AWS profile work"}))
+        self.assertTrue(self.checked()["up"])
+
+    def test_refused(self):
+        for code, why in (("bad-code-123", "Failed to decode the verification code."),
+                          ("other-code-123", "that is another AWS login than this profile uses")):
+            self.call("/login/aws", {})
+            self.assertEqual(self.call("/login/aws/code", {"code": code}), (500, {"error": why}))
+        self.assertEqual(self.call("/button/aws", {})[0], 404)
+
+    def test_config(self):
+        good = {"allowed_users": [ME], "origins": ["https://x"]}
+        button = {"id": "a", "aws_login": "default"}
+        self.assertEqual(t.config_problems(good | {"buttons": [button]}), [])
+        for bad in ({"aws_login": "--debug"}, {"aws_login": "a b"}, {"aws_login": None}, {"gcloud_login": ME}):
+            self.assertTrue(t.config_problems(good | {"buttons": [button | bad]}), bad)
+
+
+class Setup(unittest.TestCase):
+    def ask(self, *answers, buttons=(), installed=("gcloud", "aws")):
+        with mock.patch.object(t.shutil, "which", lambda x: x if x in installed else None), \
+                mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
+            return t.ask_logins(list(buttons))
+
+    def test_setup_asks_which_services(self):
+        gcloud = {"id": "gcloud", "label": "gcloud", "gcloud_login": ME}
+        aws = {"id": "aws", "label": "AWS", "aws_login": "default"}
+        self.assertEqual(self.ask("me", ME, "default"), [gcloud, aws])
+        self.assertEqual(self.ask("", ""), [])
+        self.assertEqual(self.ask("default", buttons=[gcloud]), [aws])
+        self.assertEqual(self.ask(installed=()), [])
+        self.assertEqual(self.ask(ME, "", buttons=[{"id": "gcloud"}])[0]["id"], "gcloud-login")
