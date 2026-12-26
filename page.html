@@ -145,7 +145,7 @@ function services(buttons) {
   $('services').replaceChildren(...buttons.map(b => {
     const row = el('div'), dot = el('span'), go = el('button', b.cooldown ? 'Wait ' + b.cooldown + ' s' : /^Restart /.test(b.label) ? 'Restart' : b.login ? 'Log in' : 'Run', () => b.login ? startLogin(b) : press(b)), text = el('div', b.label.replace(/^Restart /, ''));
     row.className = 'svc'; dot.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); dot.hidden = b.up === null;
-    dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', b.up ? 'running' : 'not responding');
+    dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', b.login ? (b.up ? 'logged in' : 'not logged in') : b.up ? 'running' : 'not responding');
     go.disabled = b.cooldown > 0; go.setAttribute('aria-label', b.label);
     if (notes[b.id]) { const n = el('div', notes[b.id]); n.className = 'msg'; n.style.margin = 0; text.append(n); }
     row.append(dot, text, go); return row;
@@ -156,6 +156,7 @@ async function refresh() {
   try {
     const d = await call('status');
     $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons);
+    if (d.buttons.some(b => b.checking)) setTimeout(refresh, 1000);
     const open = d.buttons.find(b => b.link);       // the phone may have reloaded this page while Google was open
     if (open && !login && !checking) showLogin(open, open.link);
     if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir); }
