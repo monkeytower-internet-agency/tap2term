@@ -49,11 +49,12 @@ PERMISSIONS = {
     "bypassPermissions": "never ask (only on a computer you can afford to lose)",
 }
 DEFAULTS = {
-    "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [],
+    "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [], "trust_folders": False,
     "root": "~", "start_dir": "~", "favorites": [], "buttons": [],
     "allowed_users": [], "origins": [], "auth": "serve", "trusted_proxies": [],
     "bind": "127.0.0.1", "port": 5722,
 }
+TRUST = re.compile(r"trust (?:this|the files in this) folder\?", re.I)
 LINK = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$")
 BUTTON_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
@@ -165,6 +166,10 @@ class Problem(Exception):
     """Something to tell the user, in words."""
 
 
+class Untrusted(Problem):
+    """Claude asks whether to trust the folder, and nobody has said yes."""
+
+
 # --- config ---------------------------------------------------------------------------------
 
 def load_config(path: Path = CONFIG) -> dict:
@@ -188,6 +193,8 @@ def config_problems(given: object) -> list[str]:
     for key, choices in (("terminal", TERMINALS), ("permissions", PERMISSIONS), ("auth", ("serve", "proxy"))):
         if cfg[key] not in tuple(choices):
             out.append(f"{key} must be one of: {', '.join(choices)}")
+    if not isinstance(cfg["trust_folders"], bool):
+        out.append("trust_folders must be true or false")
     if not cfg["allowed_users"]:
         out.append("allowed_users is empty: nobody could use the page")
     if not cfg["origins"]:
@@ -266,6 +273,9 @@ class Herdr:
     def screen(self, target: str) -> str:
         return run(["herdr", "--session", "default", "pane", "read", target, "--source", "recent-unwrapped", "--lines", "400"])
 
+    def key(self, target: str, name: str) -> None:
+        run(["herdr", "--session", "default", "pane", "send-keys", target, name.lower()])
+
     def close(self, target: str) -> None:
         run(["herdr", "--session", "default", "pane", "close", target])
 
@@ -313,6 +323,9 @@ class Tmux:
     def screen(self, target: str) -> str:
         return run(["tmux", "capture-pane", "-p", "-J", "-t", target, "-S", "-400"])
 
+    def key(self, target: str, name: str) -> None:
+        run(["tmux", "send-keys", "-t", target, name])
+
     def close(self, target: str) -> None:
         run(["tmux", "kill-pane", "-t", target])
 
@@ -343,11 +356,22 @@ def claude_command(cfg: dict, name: str) -> str:
     return shlex.join(argv)
 
 
-def start_session(cfg: dict, folder: Path, terminal=None) -> dict:
+def trust_question(screen: str) -> tuple[str | None, str]:
+    """Claude's question whether to trust the folder: the answer that is selected (None: no question), and the screen after it."""
+    asked = [m.end() for m in TRUST.finditer(screen)]
+    if not asked:
+        return None, screen
+    question, end, after = screen[asked[0]:].rpartition("esc to cancel")
+    chosen = re.findall(r"❯ *(?:\d\. *)?(\w+)", question)
+    return (chosen[-1] if end and chosen else ""), after
+
+
+def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False) -> dict:
+    """Start Claude in `folder`. `trust` answers yes when Claude asks whether to trust it."""
     terminal = terminal or terminal_for(cfg)
     name = f"{folder.name or 'home'} {time.strftime('%H:%M')}"
     target = terminal.open(folder, name, claude_command(cfg, name))
-    screen, deadline = "", time.monotonic() + LINK_WAIT_S
+    screen, deadline, answered = "", time.monotonic() + LINK_WAIT_S, False
     try:
         while time.monotonic() < deadline:
             time.sleep(0.5)
@@ -355,7 +379,15 @@ def start_session(cfg: dict, folder: Path, terminal=None) -> dict:
             links = LINK.findall(screen)
             if links:
                 return {"url": links[-1], "name": name, "target": target, "folder": str(folder)}
-            stuck = why_stuck(screen, folder)
+            chosen, after = trust_question(screen)
+            if chosen is not None and not answered:
+                if not (trust or cfg["trust_folders"]):
+                    raise Untrusted("Claude has not worked in this folder yet. Files in it can run code without asking.")
+                if chosen:                  # "No, exit" is selected first: only press Enter on a yes that is seen
+                    answered = chosen == "Yes"
+                    terminal.key(target, "Enter" if answered else "Down")
+                continue
+            stuck = why_stuck(after)
             if stuck:
                 raise Problem(stuck)
         print("no link; the screen said:\n" + "\n".join(x for x in screen.splitlines() if x.strip())[-1500:], file=sys.stderr, flush=True)
@@ -368,9 +400,7 @@ def start_session(cfg: dict, folder: Path, terminal=None) -> dict:
         raise
 
 
-def why_stuck(screen: str, folder: Path) -> str | None:
-    if re.search(r"trust (this|the files in this) folder", screen, re.I):
-        return f"Claude does not know this folder yet. Open Claude once in {folder} and trust it."
+def why_stuck(screen: str) -> str | None:
     if re.search(r"Login expired|Not logged in|Select login method", screen):
         hint = " If it is logged in there, tmux was started over SSH and cannot read the keychain: restart tmux from a normal terminal window." \
             if platform.system() == "Darwin" else ""
@@ -945,14 +975,19 @@ class App:
                              "cooldown": self.cooldown(b["id"], BUTTON_COOLDOWN_S),
                              **self.login_state(b)} for b in self.cfg["buttons"]]}
 
-    def start(self, rel: object) -> tuple[int, dict]:
+    def start(self, rel: object, trust: bool = False) -> tuple[int, dict]:
         folder = self.folders.get(rel)
         if folder is None:
             return 404, {"error": "no such folder"}
         wait = self.cooldown(":start", START_COOLDOWN_S, take=True)
         if wait:
             return 429, {"error": f"just started one, try again in {wait} s"}
-        made = start_session(self.cfg, folder, self.terminal)
+        try:
+            made = start_session(self.cfg, folder, self.terminal, trust)
+        except Untrusted as e:
+            with self.lock:
+                self.last.pop(":start", None)       # the answer may come at once
+            return 409, {"error": str(e), "untrusted": True}
         self.titles.watch(made["target"], made["name"])
         return 201, {"url": made["url"], "name": made["name"]}
 
@@ -1108,7 +1143,7 @@ def handler(app: App):
                 return self.reply(400, {"error": "bad request"})
             try:
                 if self.path == "/session":
-                    code, body = app.start(data.get("path"))
+                    code, body = app.start(data.get("path"), data.get("trust") is True)
                 elif self.path == "/mkdir":
                     code, body = app.mkdir(data.get("path"), data.get("name"))
                 elif self.path.startswith("/button/"):

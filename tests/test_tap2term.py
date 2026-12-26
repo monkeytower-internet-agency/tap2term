@@ -131,12 +131,45 @@ class Web(Server):
         self.assertNotIn("command", d["buttons"][0])
 
     def test_a_session_without_a_link_is_closed_and_explained(self):
-        for screen, words in (("Do you trust the files in this folder?", "trust it"), ("Opus · Login expired", "/login"),
+        for screen, words in (("Opus · Login expired", "/login"),
                               ("hi\n" + "─" * 20 + "\n\n  Claude in Chrome extension detected\n  ...\n  enter to confirm", "Chrome extension detected")):
             term = FakeTerminal(screen)
             with self.assertRaisesRegex(t.Problem, words):
                 t.start_session(self.app.cfg, self.root, term)
             self.assertEqual(term.closed, ["p1"])
+
+
+class AskingTerminal(FakeTerminal):
+    """Claude asks whether to trust the folder; "No, exit" is selected first. The question stays in the scrollback."""
+
+    def __init__(self):
+        super().__init__("")
+        self.keys = []
+
+    def screen(self, target):
+        yes = "Down" in self.keys
+        asked = f"~ ❯ claude\n Trust this folder?\n /x\n {' ❯'[not yes]} No, exit\n {' ❯'[yes]} Yes, I trust this folder\n enter to confirm · esc to cancel\n"
+        return asked + (f"active {LINK}" if self.keys == ["Down", "Enter"] else "")
+
+    def key(self, target, name):
+        self.keys.append(name)
+
+
+class Trust(Server):
+    def setUp(self):
+        super().setUp()
+        self.app.terminal = self.term = AskingTerminal()
+
+    def test_the_phone_is_asked_first(self):
+        code, d = self.call("/session", {"path": "code"})
+        self.assertEqual((code, d["untrusted"], self.term.keys, self.term.closed), (409, True, [], ["p1"]))
+        self.assertEqual(self.call("/session", {"path": "code", "trust": "yes"})[0], 409)
+        code, d = self.call("/session", {"path": "code", "trust": True})
+        self.assertEqual((code, d["url"], self.term.keys), (201, LINK, ["Down", "Enter"]))
+
+    def test_the_config_can_always_trust(self):
+        self.app.cfg["trust_folders"] = True
+        self.assertEqual(self.call("/session", {"path": "code"})[0], 201)
 
 
 class Config(unittest.TestCase):

@@ -156,7 +156,9 @@ tailnet address; Tap2Term then asks `tailscale whois` who that is.
 
 - **Mac:** a tmux server that was started over SSH cannot read the keychain, so Claude looks logged out in it.
   Start tmux from a normal terminal window, or let Tap2Term start it.
-- **New folders:** Claude asks once per folder whether you trust it. Do that once at the computer.
+- **New folders:** Claude asks once per folder whether you trust it, because files in it can run code. t2t shows the question on the
+  phone: **Trust it and start**. With `"trust_folders": true` in the config it always says yes; only do that if everything
+  below `root` is yours.
 - **First start:** Claude sometimes asks a one-time question, for example about its Chrome extension. The page tells you
   which one; answer it once at the computer.
 - Titles: the herdr tab or tmux window takes the title Claude gives the session.
