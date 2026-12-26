@@ -19,8 +19,8 @@ there is no window with it. The session ran on your computer all along, but with
 | in the Claude app | works | no window, and not in `/resume` |
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
-And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons)
-and [renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe), all from the phone.
+And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons),
+[renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe) and [put a key into a `.env`](#keys), all from the phone.
 
 **You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
 
@@ -145,6 +145,23 @@ shows a code for their page. Expo ends on a page that does not load; copy that p
 - **Expo:** `eas` starts no new login while you are logged in; log out first to change the account.
 - **GitHub** needs gh 2.81 or newer.
 
+## Keys
+
+Claude needs a Stripe key and you are not at the computer? Don't paste it into the chat. Go to the project's folder in t2t and press
+**+ Key**. The value goes straight into the project's `.env`.
+
+- **File:** the `.env` files of the folder and of the folders directly below it. A new one is readable by you only.
+- **Name:** typed in capitals, with `_` for a space. t2t offers the names from the project's `.env.example` and those of common
+  services (Stripe, PayPal, Supabase, AWS, GitHub, Anthropic, OpenAI and more), and recognises many keys by how they start.
+- **Value:** hidden while you enter it. Spaces, line breaks and invisible characters at the ends are taken off, and t2t says so.
+- **It asks first** before it replaces a value, when the key does not fit the name, when it is the shortened form a dashboard shows,
+  and when a secret would get a name that ends up in the web page (`PUBLIC_…`, `VITE_…`).
+- **Git:** if git does not ignore the file, t2t offers to add it to `.gitignore`. It writes no key into a file that git already has.
+- **No way back:** the page shows which names have a value, never the value. Neither does the log.
+
+Programs read the file when they start, so press **Restart** afterwards. Claude can read a `.env` like any other file in the
+project, unless your Claude Code settings forbid it. Vite and Next.js treat a `$` in a value as a variable. Keys with several lines have to be entered at the computer.
+
 ## Security
 
 This page starts an agent that can run commands on your computer. Treat it like SSH access.
@@ -154,8 +171,8 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, nothing else. It cannot send a command or a prompt.
-  Commands come only from your config file.
+- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, and write a value into a `.env` file, nothing else. It cannot send a command or a prompt.
+  Commands come only from your config file. Names that make programs run other code, such as `NODE_OPTIONS` or `PATH`, are refused.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
 - Claude is started by its full path, so a shell alias that skips permission checks does not apply.
 
