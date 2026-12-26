@@ -192,7 +192,7 @@ while not os.path.exists(sys.argv[0] + '.approve'):
 os.rename(sys.argv[0] + '.approve', sys.argv[0] + '.ok')
 """
 FAKE_EAS = f"""#!{sys.executable}
-import http.server, os, sys
+import http.server, os, socketserver, sys
 if 'whoami' in sys.argv:
     sys.exit(print('octo-expo') if os.path.exists(sys.argv[0] + '.ok') else 1)
 class H(http.server.BaseHTTPRequestHandler):
@@ -203,8 +203,8 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
     def log_message(self, *a):
         pass
-s = http.server.HTTPServer(('localhost', 0), H)
-print(f'visit this link to log in: https://expo.dev/login?client_id=x&redirect_uri=http://localhost:{{s.server_port}}/auth/callback&state=abc', flush=True)
+s = socketserver.TCPServer(('localhost', 0), H)       # HTTPServer looks up the computer's name, slow on a Mac
+print(f'visit this link to log in: https://expo.dev/login?client_id=x&redirect_uri=http://localhost:{{s.server_address[1]}}/auth/callback&state=abc', flush=True)
 s.handle_request()
 sys.exit(0 if os.path.exists(sys.argv[0] + '.ok') else 'Error: State mismatch.')
 """
