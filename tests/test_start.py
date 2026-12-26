@@ -1,0 +1,97 @@
+"""Starting with a chosen model and a first prompt."""
+import json
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from test_tap2term import LINK, ME, ORIGIN, FakeTerminal, Server, t
+
+
+class Reading(FakeTerminal):
+    """Does what the shell would do, with a Claude that writes down its words."""
+
+    def open(self, folder, name, command):
+        super().open(folder, name, command)
+        self.words = json.loads(subprocess.run(command, shell=True, capture_output=True, text=True, check=True).stdout)
+        return "p1"
+
+
+class Start(Server):
+    def setUp(self):
+        super().setUp()
+        self.notes = self.root / "tmp"
+        self.notes.mkdir()
+        own = mock.patch.object(tempfile, "tempdir", str(self.notes))
+        own.start()
+        self.addCleanup(own.stop)
+        claude = self.root / "claude"
+        claude.write_text(f"#!{sys.executable}\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+        claude.chmod(0o755)
+        self.app.cfg["claude"] = str(claude)
+        self.app.terminal = self.term = Reading()
+
+    def start(self, **more):
+        self.app.last.clear()
+        return self.call("/session", {"path": "code/app"} | more)
+
+    def test_model_and_effort(self):
+        self.app.cfg["claude_args"] = ["--model", "sonnet"]
+        for model, want in (("Oh", ["--model", "opus", "--effort", "high"]), ("Sx", ["--model", "sonnet", "--effort", "xhigh"]),
+                            ("Fu", ["--model", "fable", "--effort", "max"]), ("H", ["--model", "haiku"]), ("", []), (None, [])):
+            self.assertEqual(self.start(model=model)[0], 201)
+            self.assertEqual(self.term.words[4:], want)         # after the config's own words, so it counts
+
+    def test_only_known_models(self):
+        for model in ("Xh", "Oz", "Ohh", "opus", "--x", 7, ["O"], "O\n"):
+            self.assertEqual(self.start(model=model)[0], 400, model)
+        self.assertEqual(self.term.opened, [])
+
+    def test_the_prompt_arrives_as_it_is(self):
+        for prompt in ("/autopilot landr-x1", "-p looks like an option", "It's \"$(touch /tmp/no)\" `x` $HOME\n\nzwei Zeilen, ä 👩‍💻\tTab", "x" * t.MAX_PROMPT):
+            self.assertEqual(self.start(prompt=prompt, model="Oh")[0], 201)
+            self.assertEqual(self.term.words[-2:], ["--", prompt])
+            self.assertNotIn(prompt[:12], self.term.opened[-1][2])       # nothing for the shell's history
+        self.assertEqual(self.start(prompt="  a\r\nb\x1b[2J\x03\x85 \n")[0], 201)
+        self.assertEqual(self.term.words[-1], "a\nb[2J")
+        self.assertEqual(self.start(prompt=" \n ")[0], 201)
+        self.assertNotIn("--", self.term.words)
+        self.assertEqual(list(self.notes.iterdir()), [])
+
+    def test_refused_prompts(self):
+        for prompt in ("x" * (t.MAX_PROMPT + 1), ["x"], 7, "\ud800"):
+            self.assertEqual(self.start(prompt=prompt)[0], 400)
+        self.assertEqual(self.term.opened, [])
+
+    def test_emoji_fit(self):
+        self.assertEqual(self.start(prompt="👍" * t.MAX_PROMPT)[0], 201)
+
+    def test_a_prompt_on_the_screen_does_not_confuse(self):
+        other = "https://claude.ai/code/session_OTHER1"
+        prompt = f"Go on from {other}. If it says Not logged in, press enter to confirm"
+        self.term.text = f"/remote-control is active {LINK}\n❯ {prompt}"
+        self.assertEqual(self.start(prompt=prompt)[1]["url"], LINK)
+        screens = iter([f"❯ {prompt}", self.term.text])
+        self.term.screen = lambda target: next(screens)
+        self.assertEqual(self.start(prompt=prompt)[1]["url"], LINK)
+
+    def test_the_file_goes_when_the_start_fails(self):
+        self.term = self.app.terminal = FakeTerminal("Not logged in")
+        self.assertEqual(self.start(prompt="hello")[0], 500)
+        self.assertEqual(list(self.notes.iterdir()), [])
+        p = subprocess.run(shlex.split(self.term.opened[0][2]), capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout), (1, ""))
+        self.assertIn("the prompt is gone", p.stderr)
+
+    def test_config(self):
+        self.assertEqual(self.call("/status")[1]["models"], t.DEFAULTS["models"])
+        base = {"allowed_users": [ME], "origins": [ORIGIN]}
+        self.assertEqual(t.config_problems(base | {"models": ["O", "Hl"]}), [])
+        for bad in ("Oh", ["opus"], [1], None):
+            self.assertIn("models must be", " ".join(t.config_problems(base | {"models": bad})))
+
+
+if __name__ == "__main__":
+    unittest.main()

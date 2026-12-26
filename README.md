@@ -4,7 +4,7 @@
 
 Free and open source, under the [MIT licence](LICENSE). Website: [t2t.olaf-klein.de](https://t2t.olaf-klein.de)
 
-![Three phone screens: start a session in a project folder, restart servers and renew logins, put a key into a .env, move files both ways](.github/images/screens.png)
+![Five phone screens: start a session in a project folder, choose the model and the first prompt, restart servers and renew logins, put a key into a .env, move files both ways](.github/images/screens.png)
 
 Tap once on your phone. A normal, interactive Claude Code session opens in herdr or tmux on your
 computer, and the Claude app opens the same session on your phone. Work on it while you are out, then
@@ -21,8 +21,8 @@ there is no window with it. The session ran on your computer all along, but with
 | in the Claude app | works | no window, and not in `/resume` |
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
-And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons),
-[renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe) [put a key into a `.env`](#keys)
+And there is more on the same page: start in your favourite folders with one tap, [choose the model and paste the first prompt](#model-and-first-prompt), [restart your dev servers](#restart-buttons),
+[renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe), [put a key into a `.env`](#keys)
 and [move files](#files) between the phone and a project, all from the phone.
 
 **You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
@@ -74,6 +74,7 @@ choose "Add to home screen": the icon is called **t2t**.
 | `favorites` | folders with a button of their own |
 | `start_dir`, `root` | where the folder list opens, and the folder it can never leave (default: your home folder) |
 | `buttons` | restart buttons and your own, see below |
+| `models` | your favourite models, [see below](#model-and-first-prompt) (default: `["Oh", "Om", "Sx", "Fh"]`) |
 | `trust_folders` | `true`: always trust a new folder instead of asking on the phone (default: `false`) |
 | `claude_args` | extra words for the `claude` command, for example `["--model", "opus"]` |
 | `allowed_users` | Tailscale logins that may use the page |
@@ -81,6 +82,23 @@ choose "Add to home screen": the icon is called **t2t**.
 | `updates` | `false`: never ask GitHub for a new version, and no update button (default: `true`) |
 
 `python3 tap2term.py check` tells you what is wrong with a config.
+
+## Model and first prompt
+
+A tap on **Start in …** starts at once. The arrow next to it, or a long press on the button, opens the choice:
+
+- **Model:** your favourites, or **Custom** for any model and effort. The button then shows it in short, for example **Oh** for Opus with high
+  effort. The phone remembers it for each folder. **Default** shows nothing and uses your Claude Code settings.
+- **First prompt:** type or paste it, for example the one another session wrote for the next ticket, and Claude begins with it. Slash commands
+  work too. It is used once; a plain tap on the button never sends it. 30,000 letters at most.
+
+Favourites are two letters in the config, such as `"models": ["Oh", "Sx"]`:
+
+| Model | Effort |
+| :-- | :-- |
+| `F` Fable, `O` Opus, `S` Sonnet, `H` Haiku | `l` low, `m` medium, `h` high, `x` extra high, `u` max, nothing: as in your settings |
+
+Always the newest version of the model is used. The choice holds for that session only and changes no settings.
 
 ## Restart buttons
 
@@ -200,9 +218,10 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, write a value into a `.env` file, read and save files in your project folders, and install a signed [update](#updates) of t2t, nothing else. It cannot send a command or a prompt.
+- The phone can choose a folder and a model, give Claude its first prompt, press a button and send the code of a login, switch or log out an account, write a value into a `.env` file, read and save files in your project folders, and install a signed [update](#updates) of t2t, nothing else.
+  A prompt can make Claude do whatever your `permissions` setting allows, as in the Claude app.
   But a file you save can be a script or a project's settings, so whoever may use the page can change what your projects do.
-  Commands come only from your config file. Names that make programs run other code, such as `NODE_OPTIONS` or `PATH`, are refused.
+  The commands behind the buttons come only from your config file. Names that make programs run other code, such as `NODE_OPTIONS` or `PATH`, are refused.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
 - Claude is started by its full path, so a shell alias that skips permission checks does not apply.
 

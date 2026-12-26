@@ -5,7 +5,7 @@ const root = path.join(__dirname, '../..'), type = f => ({html: 'text/html', png
 const login = (id, label, who, up = true) => ({id, label, up, cooldown: 0, login: who, site: label, can: [], accounts: [{id: who, name: who, active: true}], link: null});
 const server = (id, label, up) => ({id, label: 'Restart ' + label, up, cooldown: 0});
 const answers = {
-  status: {version: '1.0', update: null, user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
+  status: {version: '1.1', update: null, models: ['Oh', 'Om', 'Sx'], user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
     buttons: [server('vite', 'Vite · shop', true), server('api', 'FastAPI · api', false), login('claude', 'Claude', 'you@example.com'), login('github', 'GitHub', 'octocat'),
       login('gcloud', 'gcloud', 'you@example.com', false), login('aws', 'AWS', 'you'), login('expo', 'Expo', 'octocat'), login('stripe', 'Stripe', 'Shop (test)')]},
   dirs: {path: 'Projects/shop', parent: 'Projects', dirs: ['assets', 'docs', 'functions', 'site', 'tests']},
@@ -20,17 +20,19 @@ const answers = {
     if (answers[name]) return r.fulfill({json: answers[name]});
     const f = path.join(root, dir, name); return fs.existsSync(f) ? r.fulfill({body: fs.readFileSync(f), contentType: type(f)}) : r.fulfill({status: 404});
   });
-  const app = await (await browser.newContext({viewport: {width: 390, height: 780}, deviceScaleFactor: 2, reducedMotion: 'reduce'})).newPage(), shots = [];
+  const context = await browser.newContext({viewport: {width: 390, height: 780}, deviceScaleFactor: 2, reducedMotion: 'reduce'}), app = await context.newPage(), shots = [];
+  await context.addInitScript(() => localStorage.setItem('models', JSON.stringify({'Projects/shop': 'Oh', 'Projects/api': 'Sx'})));
   await serve(app, '', 'page.html');
   const shot = async caption => { await app.evaluate(() => document.activeElement.blur()); await app.waitForTimeout(150); shots.push([caption, (await app.screenshot()).toString('base64')]); };
   await app.goto('http://t2t.test/'); await app.waitForSelector('#key:enabled'); await shot('Start a session');
+  await app.click('#favs .more'); await app.fill('#wprompt', 'Work on ticket 42: the date picker is empty in Safari. Read docs/dates.md first.'); await shot('Model and prompt'); await app.click('#wclose');
   await app.click('#bar'); await shot('Restart and log in');
   await app.click('#grip'); await app.click('#key'); await app.waitForSelector('#kform');
   await app.fill('#kname', 'STRIPE_SECRET_KEY'); await app.fill('#kvalue', 'sk_test_' + 'x'.repeat(24)); await shot('Add a key');
   await app.click('#kback'); await app.waitForSelector('#keys', {state: 'hidden'}); await app.click('#fopen'); await app.waitForSelector('#flist'); await app.waitForTimeout(400); await shot('Move files');
 
   const font = fs.readFileSync(path.join(root, 'site/fonts/gabarito.woff2')).toString('base64');
-  const strip = await (await browser.newContext({viewport: {width: 1440, height: 760}, deviceScaleFactor: 1.5})).newPage();
+  const strip = await (await browser.newContext({viewport: {width: 1790, height: 760}, deviceScaleFactor: 1.5})).newPage();
   await strip.setContent(`<style>@font-face{font-family:G;src:url(data:font/woff2;base64,${font});font-weight:400 900}
     body{margin:0;height:760px;display:flex;justify-content:center;gap:40px;background:linear-gradient(#ff7f45,#ffb25c 70%,#ffd07a);font:800 30px G;color:#2a0f1c;text-align:center}
     figure{margin:38px 0 0}figcaption{margin-bottom:18px}img{display:block;width:290px;border:10px solid #120a10;border-radius:42px;box-shadow:0 24px 40px #2a0f1c70}</style>` +
@@ -39,10 +41,10 @@ const answers = {
 
   const site = await (await browser.newContext({viewport: {width: 1200, height: 630}, reducedMotion: 'reduce'})).newPage();
   await serve(site, 'site', 'index.html'); await site.goto('http://t2t.test/'); await site.click('.t2t');
-  await site.addStyleTag({content: `nav a,.cta,.wake{display:none!important}.hero{height:630px;padding-top:92px!important}.hero .in{align-items:start}.hero h1{font-size:48px;margin-top:4px}.free{margin-top:14px!important}
-    .hero ul{list-style:none;margin:18px 0 0;padding:0;font-size:24px;font-weight:700;line-height:1.55}.hero li:before{content:"✓";margin-right:.5em}`});
+  await site.addStyleTag({content: `nav a,.cta,.wake{display:none!important}.hero{height:630px;padding-top:92px!important}.hero .in{align-items:start}.hero h1{font-size:44px;margin-top:0}.free{margin-top:8px!important}
+    .hero ul{list-style:none;margin:12px 0 0;padding:0;font-size:23px;font-weight:700;line-height:1.45}.hero li:before{content:"✓";margin-right:.5em}`});
   await site.evaluate(() => { document.activeElement.blur(); const l = document.querySelector('.hero .lead'), u = document.createElement('ul');
-    for (const t of ['Restart dev servers', 'Renew logins', 'Add API keys to a .env', 'Move files both ways']) u.append(Object.assign(document.createElement('li'), {textContent: t})); l.replaceWith(u); });
+    for (const t of ['Pick the model and first prompt', 'Restart dev servers', 'Renew logins', 'Add API keys to a .env', 'Move files both ways']) u.append(Object.assign(document.createElement('li'), {textContent: t})); l.replaceWith(u); });
   await site.evaluate(() => document.fonts.ready); await site.waitForTimeout(200); await site.screenshot({path: path.join(root, 'site/og.png')});
   await browser.close();
 })();
