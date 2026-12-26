@@ -68,13 +68,28 @@ GOOGLE = {"site": "Google", "link": re.compile(r"(https://accounts\.google\.com/
           "code": re.compile(r"[A-Za-z0-9/._~%-]{10,1024}")}
 # Button setting: what to run, with the setting's value for {}. `code` is what the web page gives the user to paste here.
 # `device` is the other way round: the command shows a code for the web page and ends by itself. With `callback` the page
-# sends the browser to localhost, which fails on a phone: the user pastes that address. `proof`: the check must name {}.
+# sends the browser to localhost, which fails on a phone: the user pastes that address. `proof`: {} must be logged in then.
+# `accounts` lists who is logged in from what the first `check` command prints. `switch` and `logout` get an account's id
+# for {}; a logout without `one` covers all of them. `other` and `manage` are further logins, offered while logged in.
+def one_account(name: str | None) -> list[dict]:
+    return [{"id": name, "name": name, "active": True}] if name else []
+
+
+def stripe_accounts(shown: str) -> list[dict]:
+    d = json.loads(shown)
+    return [{"id": a["id"] + (":live" if m == "live" else ""), "name": a["name"] + ("" if m == "live" else f" ({m})"),
+             "active": (a["id"], m) == (d.get("account_id"), d.get("mode"))}
+            for a in d.get("authorized_accounts") or [] for m in a.get("modes") or ["test"]] or one_account(d.get("display_name"))
+
+
 LOGINS = {
     "claude_login": {
         "site": "Claude", "label": "Claude", "name": "{}", "proof": True,
         "value": ACCOUNT, "hint": 'the Claude account, e.g. "you@example.com"',
         "login": ["claude", "auth", "login", "--email", "{}"],
-        "check": ["claude", "auth", "status"],
+        "other": ["claude", "auth", "login"],
+        "check": [["claude", "auth", "status"]], "logout": ["claude", "auth", "logout"],
+        "accounts": lambda shown: one_account(json.loads(shown).get("email")),
         "link": re.compile(r"(https://claude\.(?:ai|com)/\S+)\s"),
         "code": re.compile(r"[A-Za-z0-9_#./~=%-]{10,2048}"),
     },
@@ -82,7 +97,13 @@ LOGINS = {
         "site": "GitHub", "label": "GitHub", "name": "{}", "proof": True,
         "value": NAME_LIKE, "hint": 'the GitHub user name, e.g. "octocat"',
         "login": ["gh", "auth", "login", "--hostname", "github.com", "--web", "--skip-ssh-key"],
-        "check": ["gh", "auth", "status", "--active", "--hostname", "github.com"],
+        "other": ["gh", "auth", "login", "--hostname", "github.com", "--web", "--skip-ssh-key"],
+        "check": [["gh", "auth", "status", "--hostname", "github.com", "--json", "hosts"],
+                  ["gh", "auth", "status", "--active", "--hostname", "github.com"]],
+        "accounts": lambda shown: [{"id": a["login"], "name": a["login"], "active": a["active"]}
+                                   for a in json.loads(shown)["hosts"].get("github.com", [])],
+        "switch": ["gh", "auth", "switch", "--hostname", "github.com", "--user", "{}"],
+        "logout": ["gh", "auth", "logout", "--hostname", "github.com", "--user", "{}"], "one": True,
         "link": re.compile(r"(https://github\.com/login/device)\s"),
         "device": re.compile(r"one-time code: (\S+)"),
     },
@@ -90,19 +111,27 @@ LOGINS = {
         "label": "gcloud", "name": "{}",
         "value": ACCOUNT, "hint": 'the Google account, e.g. "you@example.com"',
         "login": ["gcloud", "auth", "login", "{}", "--no-launch-browser", "--force", "--brief"],
-        "check": ["gcloud", "auth", "print-access-token", "{}"],
+        "other": ["gcloud", "auth", "login", "--no-launch-browser", "--force", "--brief"],
+        "check": [["gcloud", "auth", "list", "--format=json"], ["gcloud", "auth", "print-access-token"]],
+        "accounts": lambda shown: [{"id": a["account"], "name": a["account"], "active": a["status"] == "ACTIVE"}
+                                   for a in json.loads(shown)],
+        "switch": ["gcloud", "config", "set", "account", "{}"],
+        "logout": ["gcloud", "auth", "revoke", "{}"], "one": True,
     },
     "gcloud_app_login": GOOGLE | {
         "label": "gcloud for apps", "name": "application default credentials",
         "value": ACCOUNT, "hint": 'the Google account for your own programs, e.g. "you@example.com"',
         "login": ["gcloud", "auth", "application-default", "login", "--no-launch-browser"],
-        "check": ["gcloud", "auth", "application-default", "print-access-token"],
+        "check": [["gcloud", "auth", "application-default", "print-access-token"]],
+        "logout": ["gcloud", "auth", "application-default", "revoke", "--quiet"],
     },
     "aws_login": {
         "site": "AWS", "label": "AWS", "name": "AWS profile {}",
         "value": NAME_LIKE, "hint": 'the AWS profile, e.g. "default"',
         "login": ["aws", "login", "--remote", "--profile", "{}"],
-        "check": ["aws", "sts", "get-caller-identity", "--profile", "{}"],
+        "check": [["aws", "sts", "get-caller-identity", "--output", "json", "--profile", "{}"]],
+        "accounts": lambda shown: one_account("{0[5]} {0[4]}".format(json.loads(shown)["Arn"].split(":", 5))),
+        "logout": ["aws", "logout", "--profile", "{who}"],
         "link": re.compile(r"(https://(?:[a-z0-9-]+\.)*signin\.[a-z0-9.-]+/\S+)\s"),
         "code": re.compile(r"[A-Za-z0-9+/=_-]{10,8192}"),
     },
@@ -110,7 +139,8 @@ LOGINS = {
         "site": "Expo", "label": "Expo", "name": "{}", "proof": True,
         "value": NAME_LIKE, "hint": 'the Expo user name, e.g. "you"',
         "login": ["eas", "login", "--browser"],
-        "check": ["eas", "whoami"],
+        "check": [["eas", "whoami"]], "logout": ["eas", "logout"], "again": False,
+        "accounts": lambda shown: one_account(shown.strip().split("\n")[0].strip()),
         "link": re.compile(r"(https://expo\.dev/login\?\S+)\s"),
         "code": re.compile(r"http://localhost:\d+/auth/callback\?[A-Za-z0-9&=_.~%+-]{10,2048}"), "callback": True,
     },
@@ -118,8 +148,11 @@ LOGINS = {
         "site": "Stripe", "label": "Stripe", "name": "Stripe project {}",
         "value": NAME_LIKE, "hint": 'the project name in the Stripe CLI, normally "default"',
         "login": ["sh", "-c", 'stripe login --non-interactive -p "$0" && exec stripe login --complete-device -p "$0"', "{}"],
-        "check": ["stripe", "whoami", "-p", "{}"], "tool": "stripe",
-        "link": re.compile(r'"browser_url": "(https://[a-z0-9.-]+\.stripe\.com/[^"\s]+)"'),
+        "other": ["sh", "-c", 'stripe login --non-interactive --new-session -p "$0" && exec stripe login --complete-device -p "$0"', "{}"],
+        "manage": ["stripe", "reauth", "-p", "{}"],
+        "check": [["stripe", "whoami", "--format", "json", "-p", "{}"]], "tool": "stripe", "accounts": stripe_accounts,
+        "switch": ["stripe", "switch", "context", "{}", "-p", "{who}"], "logout": ["stripe", "logout", "-p", "{who}"], "again": False,
+        "link": re.compile(r"(https://access\.stripe\.com/[^\"\s]+)[\"\s]"),
         "device": re.compile(r'"verification_code": "([^"]+)"'),
     },
 }
@@ -682,11 +715,22 @@ def login_tool(kind: str) -> str:
     return LOGINS[kind].get("tool") or LOGINS[kind]["login"][0]
 
 
-def check_login(kind: str, who: str) -> None:
-    """Raises a Problem unless `who` is logged in."""
-    shown = run([x.format(who) for x in LOGINS[kind]["check"]])
-    if LOGINS[kind].get("proof") and not re.search(rf"(?<![\w.@+-]){re.escape(who)}(?![\w.@+-])", shown, re.I):
-        raise Problem(f"that is another account than {who}")
+def accounts(kind: str, who: str) -> list[dict]:
+    """Who is logged in, as {id, name, active}; empty when the tool does not say. Raises a Problem when nobody is."""
+    shown = [run([x.format(who) for x in command]) for command in LOGINS[kind]["check"]]
+    if "accounts" not in LOGINS[kind]:
+        return []
+    try:
+        found = LOGINS[kind]["accounts"](shown[0])
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        raise Problem(f"{login_tool(kind)} gave an answer t2t does not understand; is it up to date?") from None
+    if not found:
+        raise Problem("not logged in")
+    return found
+
+
+def active(found: list[dict]) -> str | None:
+    return next((a["name"] for a in found if a["active"]), None)
 
 
 class Login:
@@ -696,11 +740,12 @@ class Login:
     another account, aws asks before it changes a profile and gets no answer, and `proof` covers the others.
     """
 
-    def __init__(self, button: dict, ended=lambda: None):
+    def __init__(self, button: dict, ended=lambda: None, way: str = "login"):
         self.name = login_kind(button)
         self.kind, self.who, self.tool = LOGINS[self.name], button[self.name], login_tool(self.name)
-        self.output, self.url, self.device, self.result, self.ended = "", None, None, None, ended
-        command = [x.format(self.who) for x in self.kind["login"]]
+        self.output, self.url, self.device, self.result, self.ended, self.way = "", None, None, None, ended, way
+        self.account = self.kind["name"].format(self.who)
+        command = [x.format(self.who) for x in self.kind[way]]
         if button.get("scopes"):
             command += ["--scopes", button["scopes"]]
         try:
@@ -733,8 +778,10 @@ class Login:
             ended = not self.reader.is_alive()
             link = self.kind["link"].search(self.output)
             device = self.kind["device"].search(self.output) if "device" in self.kind else None
-            if link and (device or "device" not in self.kind):
+            if link and (device or "device" not in self.kind or self.way == "manage"):
                 self.device, self.url = device and device[1], link[1]
+                if self.device:                             # saves typing it, where the page looks at this
+                    self.url += "?user_code=" + urllib.parse.quote(self.device)
                 if self.name == "gcloud_app_login":        # it takes no account: preselect it on Google's page
                     self.url += "&login_hint=" + urllib.parse.quote(self.who)
                 return self.state()
@@ -750,7 +797,7 @@ class Login:
     def state(self) -> dict:
         """The link and, for a device login, the code to enter there, while it waits; then how a device login ended."""
         waiting = self.waiting()
-        return {"link": self.url if waiting else None, "device": self.device if waiting else None, "result": self.result}
+        return {"link": self.url if waiting else None, "device": self.device if waiting else None, "result": self.result, "account": self.account}
 
     def finish(self, code: str) -> None:
         try:
@@ -786,8 +833,12 @@ class Login:
             raise Problem("this login has ended, start again")
         if self.proc.returncode:
             raise Problem(self.why(f"{self.tool} refused the login"))
-        if self.kind.get("proof"):
-            check_login(self.name, self.who)
+        if self.way == "login" and not self.kind.get("proof"):
+            return
+        now = active(accounts(self.name, self.who))
+        if self.way == "login" and (now or "").lower() != self.who.lower():
+            raise Problem(f"that is another account than {self.who}")
+        self.account = now or self.account
 
     def why(self, otherwise: str) -> str:
         if threading.current_thread() is not self.reader:
@@ -811,7 +862,8 @@ class LoginCheck:
 
     def __init__(self, kind: str, who: str):
         self.kind, self.who = kind, who
-        self.up, self.thread = None, None
+        self.up, self.thread, self.found, self.running, self.once_more = None, None, [], False, False
+        self.lock = threading.Lock()
         self.asked = self.checked = -1e9
 
     def look(self) -> dict:
@@ -819,20 +871,29 @@ class LoginCheck:
         if now - self.asked > PAGE_AWAY_S or now - self.checked > LOGIN_FRESH_S:
             self.start()
         self.asked = now
-        return {"up": self.up, "checking": self.thread is not None and self.thread.is_alive()}
+        return {"up": self.up, "accounts": self.found, "checking": self.running}
 
     def start(self) -> None:
-        if self.thread is None or not self.thread.is_alive():
+        with self.lock:
             self.checked = time.monotonic()
-            self.thread = threading.Thread(target=self._check, daemon=True)
-            self.thread.start()
+            self.once_more = True           # what a running check saw may be out of date
+            if not self.running:
+                self.running = True
+                self.thread = threading.Thread(target=self._check, daemon=True)
+                self.thread.start()
 
     def _check(self) -> None:
-        try:
-            check_login(self.kind, self.who)
-            self.up = True
-        except Problem:
-            self.up = False
+        while True:
+            with self.lock:
+                if not self.once_more:
+                    self.running = False
+                    return
+                self.once_more = False
+            try:
+                self.found = accounts(self.kind, self.who)
+                self.up = True
+            except Problem:
+                self.found, self.up = [], False
 
 
 # --- web ------------------------------------------------------------------------------------
@@ -915,18 +976,36 @@ class App:
         if kind is None:
             return {}
         login = self.logins.get(button["id"])
-        return {"login": LOGINS[kind]["name"].format(button[kind]), "site": LOGINS[kind]["site"],
+        can = [x for x in ("other", "manage", "switch", "logout", "one") if x in LOGINS[kind]]
+        return {"login": LOGINS[kind]["name"].format(button[kind]), "can": can + ["again"] * LOGINS[kind].get("again", True), "site": LOGINS[kind]["site"],
                 "callback": "callback" in LOGINS[kind], "waits": "device" in LOGINS[kind],
                 **(login.state() if login else {"link": None}),
                 **self.checks[button["id"]].look()}
 
-    def login(self, key: str, step: str, code: object) -> tuple[int, dict]:
+    def account(self, key: str, step: str, which: object) -> tuple[int, dict]:
+        """Switch to an account that is logged in, or log one out."""
+        kind = login_kind(self.buttons[key])
+        does, who = LOGINS[kind], self.buttons[key][kind]
+        if step not in does:
+            return 404, {"error": "no such button"}
+        if "{}" in does[step] and which not in [a["id"] for a in self.checks[key].found]:
+            return 409, {"error": "that account is not logged in"}
+        which, _, live = str(which).partition(":")
+        try:
+            run([x.format(which, who=who) for x in does[step]] + ["--live"] * bool(live and step == "switch"), timeout=LOGIN_CHECK_S)
+        finally:
+            self.checks[key].start()
+        return 200, {"ok": True}
+
+    def login(self, key: str, step: str, code: object, way: object = None) -> tuple[int, dict]:
         button = self.buttons.get(key)
         kind = login_kind(button or {})
-        if kind is None or step not in ("", "code", "cancel"):
+        if kind is None or step not in ("", "code", "cancel", "switch", "logout"):
             return 404, {"error": "no such button"}
         with self.login_lock:
             login = self.logins.get(key)
+            if step in ("switch", "logout"):
+                return self.account(key, step, code)
             if step == "code":
                 if login is None or not login.waiting():
                     return 409, {"error": "this login has ended, start again"}
@@ -935,13 +1014,14 @@ class App:
                     what = "address that starts with http://localhost" if "callback" in LOGINS[kind] else f"code from the {LOGINS[kind]['site']} page"
                     return 400, {"error": f"that is not the {what}"}
                 login.finish(code)
-                return 200, {"account": LOGINS[kind]["name"].format(login.who)}
+                return 200, {"account": login.account}
             if login:
                 login.cancel()
                 del self.logins[key]
             if step == "cancel":
                 return 200, {"ok": True}
-            login = self.logins[key] = Login(button, self.checks[key].start)
+            way = way if way in ("other", "manage") and way in LOGINS[kind] else "login"
+            login = self.logins[key] = Login(button, self.checks[key].start, way)
             return 201, login.link()
 
     def press(self, key: str) -> tuple[int, dict]:
@@ -1035,7 +1115,7 @@ def handler(app: App):
                     code, body = app.press(self.path.removeprefix("/button/"))
                 elif self.path.startswith("/login/"):
                     key, _, step = self.path.removeprefix("/login/").partition("/")
-                    code, body = app.login(key, step, data.get("code"))
+                    code, body = app.login(key, step, data.get("code"), data.get("way"))
                 else:
                     code, body = 404, {"error": "not found"}
             except Problem as e:
