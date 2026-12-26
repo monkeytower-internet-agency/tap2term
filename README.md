@@ -1,21 +1,30 @@
 # Tap2Term
 
-Starts Claude Code sessions in your terminal, from your phone.
+**Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too.**
 
 Tap once on your phone. A normal, interactive Claude Code session opens in herdr or tmux on your
 computer, and the Claude app opens the same session on your phone. Work on it while you are out, then
 sit down at your desk and carry on in the terminal.
 
-## The issue
+## Can't the Claude app do this already?
 
-Claude Code's Remote Control lets you steer a terminal session from your phone. It works well when the
-session was started in the terminal. Sessions started **from the phone** (through `claude remote-control`)
-run without a terminal, so there is nothing to attach to when you are back at the computer, and they do not
-show up in the `/resume` list ([anthropics/claude-code#94369](https://github.com/anthropics/claude-code/issues/94369)).
+Only half of it. On the train you start a session in the Claude app. At home you sit down to carry on, and
+there is no window with it. The session ran on your computer all along, but without a terminal.
 
-Tap2Term goes the other way round: the phone only presses the button. The session is a real one in your own
-terminal, with everything a terminal session can do. If Claude Code learns to do this itself, you will not
-need this project any more, and that is fine.
+| You start it | On the phone | Back at your desk |
+| :-- | :-- | :-- |
+| in the terminal | works when `/rc` (Remote Control) is on | works, but you had to be there to start it |
+| in the Claude app | works | no window, and not in `/resume` |
+| **with Tap2Term** | **works** | **already open in your terminal** |
+
+And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons)
+and [log in to gcloud](#gcloud-login), all from the phone.
+
+**You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
+
+The missing half is reported to Anthropic
+([anthropics/claude-code#94369](https://github.com/anthropics/claude-code/issues/94369)). If Claude Code learns to do
+this itself, t2t is still worth having for its extra features.
 
 ## What you need
 
