@@ -64,7 +64,7 @@ async function call(path, body) {
   const r = await fetch(path, body === undefined ? {cache: 'no-store'} :
     {method: 'POST', headers: {'X-Tap2Term': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), {status: r.status});
+  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), {status: r.status, untrusted: j.untrusted});
   return j;
 }
 async function browse(path) {
@@ -78,14 +78,14 @@ async function browse(path) {
   list.scrollTop = 0; $('up').disabled = cur.parent === null; $('go').disabled = busy;
   $('go').textContent = 'Start in ' + (parts.at(-1) || 'home folder');
 }
-async function start(path) {
+async function start(path, trust) {
   if (busy) return;
   busy = true; $('go').disabled = true; $('favs').querySelectorAll('button').forEach(b => b.disabled = true);
   say('Starting… this takes about 10 seconds');
   try {
-    const s = await call('session', {path}), a = el('a', 'Open ' + s.name);
+    const s = await call('session', {path, trust}), a = el('a', 'Open ' + s.name);
     a.href = s.url; say(''); $('msg').append(a); location.href = s.url;
-  } catch (e) { say(e.message, true); }
+  } catch (e) { say(e.message, true); if (e.untrusted) { const b = el('button', 'Trust it and start', () => start(path, true)); b.style.marginTop = '8px'; $('msg').append(b); } }
   busy = false; $('go').disabled = false; $('favs').querySelectorAll('button').forEach(b => b.disabled = false);
 }
 $('go').onclick = () => cur && start(cur.path);
