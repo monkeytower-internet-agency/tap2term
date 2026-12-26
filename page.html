@@ -6,8 +6,9 @@
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-title" content="t2t"><meta name="theme-color" content="#0b84d8">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6570;--ok:#1a7f37;--bad:#c62828;--accent:#0b6fb8;--on:#fff;--line:#dfe3e8}
-@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}}
+:root{color-scheme:light;--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6570;--ok:#1a7f37;--bad:#c62828;--accent:#0b6fb8;--on:#fff;--line:#dfe3e8}
+@media (prefers-color-scheme:dark){:root:not([data-theme=day]){color-scheme:dark;--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}}
+:root[data-theme=night]{color-scheme:dark;--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0 auto;max-width:560px;height:100vh;height:100dvh;max-height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;padding:12px 16px}
 h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 10px;color:var(--muted);font-size:14px}
@@ -58,8 +59,16 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 #foot{display:flex;align-items:center;justify-content:center;gap:14px;flex:none;margin:6px 0 0;font-size:14px}#foot a{color:var(--accent);padding:6px 4px}#newer{width:auto;min-height:36px;padding:4px 12px}
 #update h2{font-size:17px;margin:0 0 4px}#update p{margin:0 0 10px;color:var(--muted);font-size:14px}#update a.open{display:block;text-align:center;padding:11px;margin-bottom:8px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
 .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
-</style></head><body>
-<h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
+#head{display:flex;align-items:center;justify-content:space-between}#theme{width:auto;min-height:40px;margin:-6px -8px -6px 0;padding:4px 8px;background:none;color:var(--muted);font-size:14px;font-weight:400}
+#theme::before{content:"";display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:2px solid;border-radius:50%;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}[data-theme=day] #theme::before{background:none}[data-theme=night] #theme::before{background:currentColor}
+</style><script>
+// Before the first paint, so that the page does not flash in the wrong colours.
+const THEMES = {system: 'System', day: 'Day', night: 'Night'};
+let theme = 'system'; try { theme = localStorage.getItem('theme') || theme; } catch (e) {}
+if (!THEMES[theme]) theme = 'system';
+document.documentElement.dataset.theme = theme;
+</script></head><body>
+<div id="head"><h1>Tap2Term</h1><button id="theme"></button></div><p class="sub" id="who">Connecting…</p>
 <div class="card" id="start"><div id="favs"></div>
 <div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
 <div class="two" id="row"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ Folder</button><button class="ghost" id="key" disabled>+ Key</button><button class="ghost" id="fopen" disabled>Files</button></div>
@@ -100,6 +109,9 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <script>
 const $ = id => document.getElementById(id), notes = {};
 let cur = null, first = true, busy = false;
+const drawTheme = () => { document.documentElement.dataset.theme = theme; $('theme').textContent = THEMES[theme]; $('theme').setAttribute('aria-label', 'Display: ' + theme + '. Tap to change'); };
+$('theme').onclick = () => { const all = Object.keys(THEMES); theme = all[(all.indexOf(theme) + 1) % all.length]; try { localStorage.setItem('theme', theme); } catch (e) {} drawTheme(); };
+drawTheme();
 const say = (t, bad) => { $('msg').textContent = t; $('msg').className = 'msg' + (bad ? ' bad' : ''); };
 const el = (tag, text, click) => { const e = document.createElement(tag); if (text) e.textContent = text; if (click) e.onclick = click; return e; };
 async function call(path, body) {

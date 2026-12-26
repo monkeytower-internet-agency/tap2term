@@ -227,6 +227,7 @@ tailnet address; Tap2Term then asks `tailscale whois` who that is.
 
 ## Good to know
 
+- **Day or night:** the button at the top right of the page switches the display between System (follows the phone), Day and Night.
 - **Mac:** a tmux server that was started over SSH cannot read the keychain, so Claude looks logged out in it.
   Start tmux from a normal terminal window, or let Tap2Term start it.
 - **New folders:** Claude asks once per folder whether you trust it, because files in it can run code. t2t shows the question on the
