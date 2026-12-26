@@ -4,7 +4,7 @@
 
 Free and open source, under the [MIT licence](LICENSE). Website: [t2t.olaf-klein.de](https://t2t.olaf-klein.de)
 
-![Three phone screens: start a session in a project folder, restart servers and renew logins, put a key into a .env](.github/images/screens.png)
+![Three phone screens: start a session in a project folder, restart servers and renew logins, put a key into a .env, move files both ways](.github/images/screens.png)
 
 Tap once on your phone. A normal, interactive Claude Code session opens in herdr or tmux on your
 computer, and the Claude app opens the same session on your phone. Work on it while you are out, then
@@ -22,7 +22,8 @@ there is no window with it. The session ran on your computer all along, but with
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
 And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons),
-[renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe) and [put a key into a `.env`](#keys), all from the phone.
+[renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe) [put a key into a `.env`](#keys)
+and [move files](#files) between the phone and a project, all from the phone.
 
 **You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
 
@@ -164,6 +165,18 @@ Claude needs a Stripe key and you are not at the computer? Don't paste it into t
 Programs read the file when they start, so press **Restart** afterwards. Claude can read a `.env` like any other file in the
 project, unless your Claude Code settings forbid it. Vite and Next.js treat a `$` in a value as a variable. Keys with several lines have to be entered at the computer.
 
+## Files
+
+You need a picture from the project on the phone, or a photo from the phone in the project? Go to the folder in t2t and press **Files**.
+
+- **To the computer:** choose photos or files, paste a picture from the clipboard, or give a link and the computer gets the file. You can
+  change the name before you save. Nothing is replaced without asking.
+- **To the phone:** the files of the folder, newest first, with small previews of pictures. Tap one to save or share it.
+- **50 MB** per file at most.
+- **Stay on the computer:** hidden files, `.env` files, and files that look like keys or credentials by their name (`*.pem`, `*.key`, `credentials.json`,
+  `*.tfvars` and the like) or start with a private key. A password in a file with a harmless name is not recognised.
+- **Links** work only for addresses on the internet, not for your own network or tailnet, and for files that need no login.
+
 ## Security
 
 This page starts an agent that can run commands on your computer. Treat it like SSH access.
@@ -173,7 +186,8 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, and write a value into a `.env` file, nothing else. It cannot send a command or a prompt.
+- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, write a value into a `.env` file, and read and save files in your project folders, nothing else. It cannot send a command or a prompt.
+  But a file you save can be a script or a project's settings, so whoever may use the page can change what your projects do.
   Commands come only from your config file. Names that make programs run other code, such as `NODE_OPTIONS` or `PATH`, are refused.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
 - Claude is started by its full path, so a shell alias that skips permission checks does not apply.

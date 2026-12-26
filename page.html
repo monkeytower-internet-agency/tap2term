@@ -29,7 +29,7 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 #sheet{position:fixed;inset:auto 0 0;width:100%;max-width:560px;max-height:92dvh;margin:0 auto;padding:8px 16px 20px;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;background:var(--card);color:var(--fg);overflow:auto}
 #sheet::backdrop{background:#0009}#sheet[open]{animation:up .2s ease-out}@keyframes up{from{transform:translateY(100%)}}@media(prefers-reduced-motion:reduce){#sheet[open]{animation:none}}
 #grip{min-height:28px;padding:0;background:none}#grip::before{content:"";display:block;width:44px;height:4px;border-radius:2px;margin:auto;background:var(--muted)}
-#login:not([hidden])~#keys,#keys:not([hidden])~#account,#keys:not([hidden])~#services,#login:not([hidden])~#services,#login:not([hidden])~#account,#account:not([hidden])~#services{display:none}#services h2{font-size:14px;color:var(--muted);margin:10px 0 6px}#services h2:first-child{margin-top:0}
+#sheet>div:not([hidden])~div{display:none}#services h2{font-size:14px;color:var(--muted);margin:10px 0 6px}#services h2:first-child{margin-top:0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 .tiles button{display:flex;align-items:center;gap:10px;padding:6px 12px;text-align:left;line-height:1.25}
 .tiles button>span:last-child{min-width:0;overflow-wrap:anywhere}.tiles small{display:block;font-weight:400;font-size:13px}.tiles .ghost{color:var(--fg);background:var(--bg)}
@@ -43,12 +43,18 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 #keys input,#keys select,#keys textarea{width:100%}#kname,#kvalue{font-family:ui-monospace,monospace}#kvalue{display:block;height:72px;resize:none;overflow-wrap:anywhere}#kvalue.hide{-webkit-text-security:disc}
 #kpick{display:flex;flex-wrap:wrap;gap:6px;max-height:148px;overflow:auto;margin-top:8px}#kpick:empty{display:none}#kpick button{width:auto;max-width:100%;min-height:40px;padding:6px 10px;font-size:14px;font-weight:400;overflow-wrap:anywhere;color:var(--fg)}
 #kask{margin:10px 0;padding:10px 12px;border:1px solid var(--bad);border-radius:10px}#kok{font-size:18px;font-weight:600;color:var(--ok);overflow-wrap:anywhere}
+#files h2{font-size:17px;margin:0 0 8px;overflow-wrap:anywhere}#files h3{font-size:14px;color:var(--muted);margin:14px 0 6px}#flink{width:100%}
+.send{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}.send input{width:100%}.send small,.file small{display:block;color:var(--muted);font-size:13px;font-weight:400}#fsave{margin-top:8px}
+.file{display:flex;align-items:center;gap:12px;width:100%;padding:8px 10px;margin-bottom:6px;text-align:left;font-weight:600;color:var(--fg);background:var(--bg);border:1px solid var(--line)}.file>span:last-child{min-width:0;overflow-wrap:anywhere}
+.thumb{width:44px;height:44px;flex:none;border-radius:6px;object-fit:cover;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted);overflow:hidden}
+#fbig{display:block;max-width:100%;max-height:50dvh;margin:0 auto 10px;border-radius:8px}#files a.open{display:block;text-align:center;padding:11px;border-radius:10px;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none}
+#row button{font-size:15px}@media(max-width:360px){#row{gap:5px}#row button{font-size:13px;padding:11px 2px}}
 .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
 </style></head><body>
 <h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
 <div class="card" id="start"><div id="favs"></div>
 <div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
-<div class="two"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ Folder</button><button class="ghost" id="key" disabled>+ Key</button></div>
+<div class="two" id="row"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ Folder</button><button class="ghost" id="key" disabled>+ Key</button><button class="ghost" id="fopen" disabled>Files</button></div>
 <div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto;padding:11px">Create</button></div>
 <button id="go" disabled>Start here</button><div class="msg" id="msg" role="status"></div></div>
 <button id="bar" hidden aria-haspopup="dialog"><span id="dots" aria-hidden="true"></span><b id="sum"></b><span aria-hidden="true">▲</span></button>
@@ -67,6 +73,13 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <div id="kdone" hidden><div id="kok" role="status"></div><p id="knotes"></p><p>Programs read it when they start.</p>
 <button id="krestart" class="ghost">Restart a server</button><div class="two"><button class="ghost" id="kmore">Add another</button><button class="ghost" id="kclear">Clear clipboard</button></div></div>
 <div class="msg" id="kmsg" role="status"></div><div class="two"><button class="ghost" id="kback">Close</button></div></div>
+<div id="files" hidden><div id="flist"><h2 id="ftitle"></h2>
+<h3>To the computer</h3><div class="two"><button class="ghost" id="fpick">Choose files</button><button class="ghost" id="fpaste">Paste</button></div>
+<input id="flink" type="url" aria-label="Link to a file" placeholder="or a link: https://…" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><input id="finput" type="file" multiple hidden>
+<div id="fsend"></div><button id="fsave" hidden>Save</button><div class="msg" id="fmsg" role="status"></div>
+<h3>To the phone</h3><div id="fhere"></div></div>
+<div id="fone" hidden><h2 id="fname"></h2><img id="fbig" alt=""><a class="open" id="fget">Save to the phone</a><div class="two"><button class="ghost" id="fshare">Share</button><button class="ghost" id="fback">Back</button></div></div>
+<button class="ghost" id="fclose" style="margin-top:8px">Close</button></div>
 <div id="account" hidden></div><div id="services"></div></dialog>
 <script>
 const $ = id => document.getElementById(id), notes = {};
@@ -88,7 +101,7 @@ async function browse(path) {
   parts.forEach((x, i) => crumb.append(' / ', link(x, parts.slice(0, i + 1).join('/'))));
   list.replaceChildren(...cur.dirs.map(n => el('button', n, () => browse((cur.path ? cur.path + '/' : '') + n))));
   if (!cur.dirs.length) list.append(el('p', 'No folders in here'));
-  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('go').disabled = busy; $('key').disabled = false;
+  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('go').disabled = busy; $('key').disabled = $('fopen').disabled = false;
   $('go').textContent = 'Start in ' + (parts.at(-1) || 'home folder');
 }
 async function start(path, trust) {
@@ -246,10 +259,97 @@ $('kmore').onclick = () => openKeys(env.path, {label: file().label, name: ''});
 $('kclear').onclick = () => navigator.clipboard.writeText('').then(() => { $('kclear').textContent = 'Cleared'; }, () => ksay('The browser does not allow it', true));
 $('krestart').onclick = closeKeys;
 $('kback').onclick = () => $('sheet').close();
+// Files: from the phone, the clipboard or a link into the folder, and the folder's files to the phone.
+let here = null, sends = [], sending = false, sharing = null;
+const fsay = (t, bad) => { $('fmsg').textContent = t; $('fmsg').className = 'msg' + (bad ? ' bad' : ''); };
+const url = f => 'file?path=' + encodeURIComponent(here.path) + '&name=' + encodeURIComponent(f.name);
+async function openFiles(path) {
+  let d; try { d = await call('files?path=' + encodeURIComponent(path)); } catch (e) { $('sheet').open ? fsay(e.message, true) : say(e.message, true); return; }
+  here = {...d, path}; closeAccount();
+  $('ftitle').textContent = 'Files in ' + (path.split('/').at(-1) || 'home folder');
+  $('fhere').replaceChildren(...d.files.map(f => {
+    const b = el('button', '', () => showFile(f)), text = el('span', f.name), kind = f.name.includes('.') ? f.name.split('.').pop().slice(0, 4).toUpperCase() : '';
+    let t; if (f.picture && f.bytes < 4e6) { t = el('img'); t.loading = 'lazy'; t.alt = ''; t.src = url(f); } else t = el('span', kind);
+    t.className = 'thumb'; b.className = 'file'; text.append(el('small', f.size + ' · ' + new Date(f.time * 1000).toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}))); b.append(t, text); return b;
+  }), ...(d.files.length && !d.more ? [] : [el('p', d.more ? 'and ' + d.more + ' older files' : 'No files in this folder')]));
+  $('flist').hidden = false; $('fone').hidden = true; $('files').hidden = false; if (!$('sheet').open) $('sheet').showModal();
+}
+function closeFiles() { here = sharing = null; sends = []; $('flink').value = ''; $('files').hidden = true; $('fhere').replaceChildren(); $('fbig').removeAttribute('src'); drawSends(); fsay(''); }
+function showFile(f) {
+  sharing = {f}; $('fname').textContent = f.name; $('fbig').hidden = !f.picture; if (f.picture) $('fbig').src = url(f); else $('fbig').removeAttribute('src');
+  $('fget').href = url(f); $('fget').download = f.name; $('fshare').textContent = 'Share';
+  let can = false; try { can = navigator.canShare({files: [new File(['x'], f.name, {type: f.type})]}); } catch (e) {}
+  $('fshare').hidden = !can || f.bytes > here.max; $('flist').hidden = true; $('fone').hidden = false; $('sheet').scrollTop = 0;
+}
+$('fshare').onclick = async () => {
+  const s = sharing, go = () => navigator.share({files: [s.file]});
+  try {
+    if (!s.file) { $('fshare').textContent = 'Loading…'; const r = await fetch(url(s.f)); if (!r.ok) throw new Error((await r.json()).error); s.file = new File([await r.blob()], s.f.name, {type: s.f.type}); }
+    await go(); $('fshare').textContent = 'Share';
+  } catch (e) { $('fshare').textContent = e.name === 'NotAllowedError' && s.file ? 'Tap again to share' : e.name === 'AbortError' ? 'Share' : 'Could not share'; }
+};
+$('fback').onclick = () => { $('fone').hidden = true; $('flist').hidden = false; $('fbig').removeAttribute('src'); };
+$('fclose').onclick = () => $('sheet').close();
+$('fopen').onclick = () => cur && openFiles(cur.path);
+function drawSends() {
+  $('fsend').replaceChildren(...sends.map(x => {
+    const box = el('div'), name = el('input'), row = el('div'); box.className = 'send'; name.value = x.name; name.maxLength = 150; name.setAttribute('aria-label', 'Name on the computer'); name.autocapitalize = 'off'; name.spellcheck = false;
+    name.oninput = () => { x.name = name.value; x.replace = false; label(); }; x.note = el('small', x.link ? 'from ' + new URL(x.link).host : size(x.blob.size)); if (x.error) { x.note.textContent = x.error; x.note.className = 'no'; }
+    row.className = 'acc'; row.style.margin = '6px 0 0'; const n = el('span'); n.append(x.note); row.append(n, el('button', 'Remove', () => { if (!sending) { sends = sends.filter(y => y !== x); drawSends(); } })); row.lastChild.className = 'ghost'; row.lastChild.style.cssText = 'width:auto;padding:6px 12px'; box.append(name, row); return box;
+  })); label();
+}
+const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, n >> 10) + ' KB';
+function label() { $('fsave').hidden = !sends.length; $('fsave').textContent = sends.length && sends.every(x => x.replace) ? 'Replace' : sends.length > 1 ? 'Save ' + sends.length + ' files' : 'Save here'; }
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); };
+function addBlobs(list) {
+  const big = list.filter(b => b.size > here.max); list = list.filter(b => b.size <= here.max);
+  sends.push(...list.map((b, i) => ({blob: b, name: b.name && b.name !== 'image.png' ? b.name : 'picture-' + stamp() + (i ? '-' + (i + 1) : '') + '.' + (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/\+.*/, '')})));
+  fsay(big.length ? 'Too big, ' + size(here.max) + ' at most: ' + big.map(b => b.name).join(', ') : '', true); drawSends();
+}
+function addLink(text) {
+  let u; try { u = new URL(text.trim()); } catch (e) { return false; }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  let name = u.pathname.split('/').pop(); try { name = decodeURIComponent(name); } catch (e) {}
+  sends.push({link: u.href, name: name.replace(/[/\\]/g, '-').replace(/^\.+/, '') || 'download'}); $('flink').value = ''; fsay(''); drawSends(); return true;
+}
+$('fpick').onclick = () => $('finput').click();
+$('finput').onchange = () => { addBlobs([...$('finput').files]); $('finput').value = ''; };
+$('fpaste').onclick = async () => {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const t = item.types.find(x => x.startsWith('image/'));
+      if (t) return addBlobs([await item.getType(t)]);
+      if (item.types.includes('text/plain') && addLink(await (await item.getType('text/plain')).text())) return;
+    }
+    fsay('No picture and no link in the clipboard', true);
+  } catch (e) { fsay('Hold the link field and choose Paste', true); }
+};
+$('flink').onpaste = e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); addBlobs(f); } else if (addLink(e.clipboardData.getData('text'))) e.preventDefault(); };
+$('flink').onkeydown = e => { if (e.key === 'Enter' && !addLink($('flink').value)) fsay('That is not a link', true); };
+$('flink').onchange = () => { if ($('flink').value) addLink($('flink').value); };
+const upload = (x, path) => new Promise((ok, no) => {      // fetch() cannot tell how far it is
+  const r = new XMLHttpRequest(); r.open('POST', 'upload?path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(x.name) + (x.replace ? '&replace=1' : ''));
+  r.setRequestHeader('X-Tap2Term', '1'); r.setRequestHeader('Content-Type', 'application/octet-stream');
+  r.upload.onprogress = e => { if (e.total) x.note.textContent = Math.round(100 * e.loaded / e.total) + ' %'; };
+  r.onerror = () => no(new Error('The connection broke off'));
+  r.onload = () => { let j = {}; try { j = JSON.parse(r.responseText); } catch (e) {} r.status < 300 ? ok(j) : no(Object.assign(new Error(j.error || 'HTTP ' + r.status), {ask: j.ask})); };
+  r.send(x.blob);
+});
+$('fsave').onclick = async () => {
+  if (sending || !here) return;
+  const path = here.path, done = []; sending = true; $('fsave').disabled = true; fsay('Saving…'); $('fsend').querySelectorAll('input').forEach(i => i.disabled = true);
+  for (const x of [...sends]) {
+    x.error = '';
+    try { const d = x.link ? await call('fetch', {path, link: x.link, name: x.name, replace: !!x.replace}) : await upload(x, path); done.push(d.name); sends = sends.filter(y => y !== x); }
+    catch (e) { x.error = e.message; x.replace = !!e.ask; }
+  }
+  sending = false; $('fsave').disabled = false; if (!here || here.path !== path) return;
+  drawSends(); await openFiles(path); fsay(done.length ? '✓ Saved: ' + done.join(', ') : '');
+};
 const short = b => b.label.replace(/^Restart /, ''), group = b => b.login ? 'Log in' : /^Restart /.test(b.label) ? 'Restart' : 'Run';
 const dotOf = b => { const d = el('span'); d.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); d.hidden = b.up === null && !b.login; return d; };
 $('bar').onclick = () => $('sheet').showModal();
-$('sheet').onclose = () => { closeAccount(); closeKeys(); };
+$('sheet').onclose = () => { closeAccount(); closeKeys(); closeFiles(); };
 $('grip').onclick = () => $('sheet').close();
 $('sheet').onclick = e => { if (e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) $('sheet').close(); };
 let grab = null;      // swipe down closes

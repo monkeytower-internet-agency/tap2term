@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import http.client
+import ipaddress
 import json
+import mimetypes
 import os
 import platform
 import re
@@ -24,6 +26,7 @@ import shlex
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -980,6 +983,198 @@ class Keys:
             raise Problem(f"git still does not ignore {file.name}: look at .gitignore at the computer")
 
 
+# --- files ----------------------------------------------------------------------------------
+# Files from the phone, the clipboard or a link into a folder, and a folder's files to the phone.
+
+MAX_FILE, SHOWN_FILES, LINK_S = 50 << 20, 200, 120
+PICTURES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+            ".avif": "image/avif", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
+# Never listed, never handed out. Hidden files are left out as well, and so is every file with a private key at its start.
+SECRET_FILE = re.compile(r".*\.(?:pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk|gpg|age|tfstate|tfvars|env)(?:\..*)?|env\..*|id_(?:rsa|dsa|ecdsa|ed25519).*|"
+                         r"(?:.*[-_.])?(?:credentials?|secrets?|service[-_]?account|client_secret)(?:[-_.].*)?\.(?:json|ya?ml|toml|ini|txt|csv)", re.I)
+
+
+def file_name(name: object) -> str:
+    name = name.strip() if isinstance(name, str) else ""
+    if not name or name.startswith(".") or "/" in name or "\\" in name or not name.isprintable() or len(name.encode()) > 200:
+        raise Problem("that name does not work: no slashes, no dot at the start, not too long")
+    return name
+
+
+def size_text(n: int) -> str:
+    return f"{n / (1 << 20):.1f} MB" if n >= 1 << 20 else f"{max(1, n >> 10)} KB"
+
+
+class Exists(Problem):
+    """A file with this name is there, and nobody has said to replace it."""
+
+
+class Files:
+    def __init__(self, folders: Folders):
+        self.folders, self.lock = folders, threading.Lock()
+
+    def reach(self, folder: Path, name: str) -> Path | None:
+        """The real file, if the phone may have it."""
+        if name.startswith(".") or "/" in name or "\0" in name or SECRET_FILE.fullmatch(name):
+            return None
+        try:
+            real = (folder / name).resolve()
+            fine = real.is_file() and self.folders.get(os.path.relpath(real.parent, self.folders.root)) == real.parent
+        except (OSError, ValueError, RuntimeError):
+            return None
+        return real if fine and not real.name.startswith(".") and not SECRET_FILE.fullmatch(real.name) else None
+
+    def look(self, folder: Path) -> dict:
+        found = []
+        try:
+            for name in os.listdir(folder):
+                real = self.reach(folder, name)
+                if real:
+                    st = real.stat()
+                    found.append({"name": name, "bytes": st.st_size, "size": size_text(st.st_size), "time": int(st.st_mtime),
+                                  "picture": real.suffix.lower() in PICTURES, "type": mimetypes.guess_type(name)[0] or "application/octet-stream"})
+        except OSError as e:
+            raise Problem(f"cannot list this folder: {e.strerror}") from None
+        found.sort(key=lambda f: -f["time"])
+        return {"files": found[:SHOWN_FILES], "more": max(0, len(found) - SHOWN_FILES), "max": MAX_FILE}
+
+    def open(self, rel: object, name: object):
+        """The open file and its type, or None."""
+        folder = self.folders.get(rel)
+        real = self.reach(folder, name) if folder and isinstance(name, str) else None
+        if real is None:
+            return None
+        try:
+            f = open(real, "rb")
+        except OSError as e:
+            raise Problem(f"cannot read {name}: {e.strerror}") from None
+        if b"PRIVATE KEY-----" in f.read(8192):
+            f.close()
+            raise Problem(f"{name} holds a private key: t2t does not hand it out")
+        f.seek(0)
+        return f, PICTURES.get(real.suffix.lower(), "application/octet-stream")
+
+    def store(self, folder: Path, name: str, chunks, replace: bool) -> dict:
+        """All or nothing: a file that breaks off half-way leaves nothing behind."""
+        to = folder / name
+        self.free(to, replace)
+        tmp, size = folder / f".t2t-{os.urandom(6).hex()}", 0
+        try:
+            with open(tmp, "xb") as f:
+                for chunk in chunks:
+                    size += len(chunk)
+                    if size > MAX_FILE:
+                        raise Problem(f"too big: {MAX_FILE >> 20} MB at most")
+                    f.write(chunk)
+            with self.lock:
+                self.free(to, replace)
+                if to.exists():
+                    os.chmod(tmp, to.stat().st_mode & 0o777)
+                os.replace(tmp, to)
+        except OSError as e:
+            raise Problem(f"cannot save {name}: {e.strerror or 'the connection broke off'}") from None
+        finally:
+            if tmp.exists():
+                tmp.unlink()
+        return {"name": name, "size": size_text(size)}
+
+    @staticmethod
+    def free(to: Path, replace: bool) -> None:
+        if to.is_symlink() or (to.exists() and not to.is_file()):
+            raise Problem(f"{to.name} is a folder or a link here: choose another name")
+        if to.exists() and not replace:
+            raise Exists(f"{to.name} exists already")
+
+    def upload(self, rel: object, name: object, chunks, replace: bool) -> tuple[int, dict]:
+        folder = self.folders.get(rel)
+        if folder is None:
+            return 404, {"error": "no such folder"}
+        try:
+            return 201, self.store(folder, file_name(name), chunks, replace)
+        except Exists as e:
+            return 409, {"error": str(e), "ask": ["replace"]}
+
+    def fetch(self, rel: object, link: object, name: object, replace: bool) -> tuple[int, dict]:
+        folder = self.folders.get(rel)
+        if folder is None:
+            return 404, {"error": "no such folder"}
+        conn, r = open_link(link)
+        try:
+            if r.status != 200:
+                raise Problem(f"that website answers {r.status}: the link does not give the file")
+            name = file_name(name)
+            kind = (r.getheader("Content-Type") or "").split(";")[0].strip().lower()
+            if kind == "text/html" and not name.lower().endswith((".html", ".htm")):
+                raise Problem("that link opens a web page, not a file. Hold the picture there and copy the link of the picture itself")
+            if "." not in name:
+                name += {"image/jpeg": ".jpg"}.get(kind) or mimetypes.guess_extension(kind) or ""
+            return 201, self.store(folder, name, link_chunks(r), replace)
+        except Exists as e:
+            return 409, {"error": str(e), "ask": ["replace"]}
+        finally:
+            conn.close()
+
+
+def link_chunks(r):
+    end = time.monotonic() + LINK_S
+    try:
+        while True:
+            chunk = r.read1(1 << 16)
+            if not chunk:
+                break
+            if time.monotonic() > end:
+                raise Problem("that website is too slow")
+            yield chunk
+    except (OSError, http.client.HTTPException):
+        raise Problem("the connection to that website broke off") from None
+    if r.length:
+        raise Problem("the connection to that website broke off")
+
+
+def public_address(host: str, port: int) -> str:
+    """The address to connect to. Links must not reach this computer, the home network or the tailnet."""
+    try:
+        found = [x[4][0] for x in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    except (OSError, UnicodeError):
+        raise Problem("no website with that name") from None
+    for text in found:
+        ip = ipaddress.ip_address(text.partition("%")[0])
+        wrapped = ip.version == 6 and (ip.ipv4_mapped or ip.sixtofour or ip.teredo or ip in ipaddress.ip_network("64:ff9b::/96"))
+        if not ip.is_global or ip.is_multicast or wrapped:
+            raise Problem("that link leads into a private network: t2t only gets files from the internet")
+    return found[0]
+
+
+def open_link(link: object):
+    """The connection and its answer, after at most five redirects. Every step is checked, and goes to the address that was checked."""
+    for _ in range(6):
+        try:
+            url = urllib.parse.urlsplit(link.strip() if isinstance(link, str) and len(link) < 4096 else "")
+            host, port = url.hostname, url.port or (443 if url.scheme == "https" else 80)
+        except ValueError:
+            host = None
+        if not host or url.scheme not in ("http", "https") or url.username is not None:
+            raise Problem("that is not a link to a file")
+        conn = http.client.HTTPConnection(host, port, timeout=20)
+        address = public_address(host, port)
+        try:
+            conn.sock = socket.create_connection((address, port), timeout=20)
+            if url.scheme == "https":
+                conn.sock = ssl.create_default_context().wrap_socket(conn.sock, server_hostname=host)
+                conn.default_port = 443
+            where = urllib.parse.quote(url.path or "/", safe="/%:@!$&'()*+,;=~-._") + ("?" + urllib.parse.quote(url.query, safe="/%:@!$&'()*+,;=~-._?") if url.query else "")
+            conn.request("GET", where, headers={"User-Agent": "Mozilla/5.0 (compatible; tap2term)", "Accept": "*/*", "Accept-Encoding": "identity"})
+            r = conn.getresponse()
+        except (OSError, http.client.HTTPException, ValueError):
+            conn.close()
+            raise Problem("that website does not answer") from None
+        if r.status not in (301, 302, 303, 307, 308) or not r.getheader("Location"):
+            return conn, r
+        link = urllib.parse.urljoin(link.strip(), r.getheader("Location"))
+        conn.close()
+    raise Problem("that link goes round in circles")
+
+
 # --- logins ---------------------------------------------------------------------------------
 
 def login_kind(button: dict) -> str | None:
@@ -1177,7 +1372,7 @@ class App:
     def __init__(self, cfg: dict, terminal=None):
         self.cfg, self.terminal = cfg, terminal or terminal_for(cfg)
         self.folders, self.titles = Folders(cfg["root"]), Titles(self.terminal)
-        self.keys = Keys(self.folders)
+        self.keys, self.files = Keys(self.folders), Files(self.folders)
         self.buttons = {b["id"]: b for b in cfg["buttons"]}
         self.last, self.lock, self.whois_cache = {}, threading.Lock(), {}
         self.logins, self.login_lock = {}, threading.Lock()
@@ -1366,12 +1561,70 @@ def handler(app: App):
                     return self.reply(200, (HERE / name).read_bytes(), ctype)
                 if url.path == "/status":
                     return self.reply(200, app.status(user))
-                if url.path in ("/dirs", "/keys"):
-                    p, show = app.folders.get(urllib.parse.parse_qs(url.query).get("path", [""])[0]), app.keys.look if url.path == "/keys" else app.folders.listing
+                query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+                if url.path == "/file":
+                    return self.hand_out(query.get("path", ""), query.get("name"))
+                if url.path in ("/dirs", "/keys", "/files"):
+                    p, show = app.folders.get(query.get("path", "")), {"/dirs": app.folders.listing, "/keys": app.keys.look, "/files": app.files.look}[url.path]
                     return self.reply(404, {"error": "no such folder"}) if p is None else self.reply(200, show(p))
             except Problem as e:
                 return self.reply(500, {"error": str(e)})
             return self.reply(404, {"error": "not found"})
+
+        def hand_out(self, rel: str, name: str | None) -> None:
+            """Always as a download: a page or a picture from a project must never run as part of this page."""
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                return self.reply(403, {"error": "not allowed"})
+            got = app.files.open(rel, name)
+            if got is None:
+                return self.reply(404, {"error": "no such file"})
+            with got[0] as f:
+                left = os.fstat(f.fileno()).st_size
+                self.send_response(200)
+                for k, v in {"Content-Type": got[1], "Content-Length": str(left), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                             "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(name, safe=""), "Referrer-Policy": "no-referrer",
+                             "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'", "Cross-Origin-Resource-Policy": "same-origin"}.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                try:
+                    while left > 0:
+                        chunk = f.read(min(left, 1 << 16))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+                except OSError:
+                    pass                            # the phone went away
+                self.close_connection = True
+
+        def upload(self, user: str, query: str) -> None:
+            q = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
+            size = self.headers.get("Content-Length") or ""
+            if not size.isdigit() or int(size) > MAX_FILE:
+                self.close_connection = True
+                return self.reply(413, {"error": f"too big: {MAX_FILE >> 20} MB at most"})
+            left = int(size)
+            self.connection.settimeout(60)
+
+            def chunks():
+                nonlocal left
+                while left:
+                    chunk = self.rfile.read(min(left, 1 << 16))
+                    if not chunk:
+                        raise ConnectionError("the connection broke off")
+                    left -= len(chunk)
+                    yield chunk
+            try:
+                code, body = app.files.upload(q.get("path", ""), q.get("name"), chunks(), q.get("replace") == "1")
+            except Problem as e:
+                code, body = 500, {"error": str(e)}
+            try:
+                for _ in chunks():                  # a proxy reports an error of its own if the rest is not read
+                    pass
+            except OSError:
+                self.close_connection = True
+            print(f"{user} /upload {q.get('path', '')!r}: {code} {body.get('error', '')}", flush=True)
+            return self.reply(code, body)
 
         def do_POST(self):
             user = app.user(self.client_address[0], self.headers)
@@ -1380,6 +1633,9 @@ def handler(app: App):
             # No other website can send this header without a CORS permission we never give.
             if self.headers.get("Origin") not in app.cfg["origins"] or self.headers.get("X-Tap2Term") != "1":
                 return self.reply(403, {"error": f"open the page at {app.cfg['origins'][0]}"})
+            url = urllib.parse.urlsplit(self.path)
+            if url.path == "/upload":
+                return self.upload(user, url.query)
             try:
                 size = int(self.headers.get("Content-Length") or 0)
                 data = json.loads(self.rfile.read(size)) if 0 < size <= MAX_BODY else {}
@@ -1394,6 +1650,8 @@ def handler(app: App):
                     code, body = app.mkdir(data.get("path"), data.get("name"))
                 elif self.path == "/key":
                     code, body = app.keys.save(data.get("path"), data.get("file"), data.get("name"), data.get("value"), data.get("yes"))
+                elif self.path == "/fetch":
+                    code, body = app.files.fetch(data.get("path"), data.get("link"), data.get("name"), data.get("replace") is True)
                 elif self.path.startswith("/button/"):
                     code, body = app.press(self.path.removeprefix("/button/"))
                 elif self.path.startswith("/login/"):

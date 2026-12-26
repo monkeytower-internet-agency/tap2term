@@ -2,9 +2,9 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tap2Term</title>
-<meta name="claude:search" content="Homepage of Tap2Term (t2t), a free open-source tool that starts Claude Code sessions in your own herdr or tmux terminal from a phone. Sunset-coloured product page with a phone you can tap and a terminal that answers, plus restart buttons for dev servers, login buttons for Claude Code, GitHub, Google Cloud, AWS, Expo and Stripe, a form that puts API keys into a project’s .env file, install steps and safety terms.">
-<meta name="description" content="Start Claude Code in your own terminal from your phone. Restart dev servers, renew logins and add API keys to a .env on the way. Free, open source, for herdr and tmux.">
-<meta property="og:title" content="Tap2Term"><meta property="og:description" content="Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too. It also restarts dev servers, renews logins and puts API keys into a .env. Free and open source."><meta property="og:image" content="https://t2t.olaf-klein.de/og.png?2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://t2t.olaf-klein.de/">
+<meta name="claude:search" content="Homepage of Tap2Term (t2t), a free open-source tool that starts Claude Code sessions in your own herdr or tmux terminal from a phone. Sunset-coloured product page with a phone you can tap and a terminal that answers, plus restart buttons for dev servers, login buttons for Claude Code, GitHub, Google Cloud, AWS, Expo and Stripe, a form that puts API keys into a project’s .env file, a sheet that moves files and pictures between phone and project, install steps and safety terms.">
+<meta name="description" content="Start Claude Code in your own terminal from your phone. Restart dev servers, renew logins, add API keys to a .env and move files both ways. Free, open source, for herdr and tmux.">
+<meta property="og:title" content="Tap2Term"><meta property="og:description" content="Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too. It also restarts dev servers, renews logins, puts API keys into a .env and moves files both ways. Free and open source."><meta property="og:image" content="https://t2t.olaf-klein.de/og.png?3"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://t2t.olaf-klein.de/">
 <link rel="canonical" href="https://t2t.olaf-klein.de/"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#ff9a4a">
 <style>
 @font-face{font-family:Gabarito;src:url(fonts/gabarito.woff2) format("woff2");font-weight:400 900;font-display:swap}
@@ -45,7 +45,7 @@ nav img{width:38px;height:38px;border-radius:10px;display:block}nav b{font-size:
 .page{position:absolute;inset:0;background:#f4f6f8;color:#14171c;padding:0 12px 12px;display:flex;flex-direction:column;gap:9px}.page .stat{padding:10px 10px 0}
 .page h3{font-size:19px;margin-top:6px}.page small{color:#5a626c;font-size:13px}.page .go{background:var(--blue);color:#fff;border-radius:10px;min-height:44px;font-weight:700;width:100%}
 .svc{display:flex;align-items:center;gap:9px;background:#fff;border-radius:10px;padding:6px 6px 6px 12px;min-height:48px;font-weight:600}.svc i{width:11px;height:11px;border-radius:50%;background:#d0342c;flex:none}.svc i.up{background:#1f8a43}
-.svc button{margin-left:auto;background:#dfe9f1;color:#084f84;border-radius:8px;min-height:44px;padding:0 11px;font-weight:700}
+.svc button+button{margin-left:0}.svc button{margin-left:auto;background:#dfe9f1;color:#084f84;border-radius:8px;min-height:44px;padding:0 11px;font-weight:700}
 .chat{flex:1;display:flex;flex-direction:column;gap:8px;justify-content:flex-end}.chat p{background:#fff;border-radius:12px;padding:9px 11px}.chat p.me{background:#ffdcc2;align-self:flex-end}
 .fld{background:#fff;border-radius:10px;min-height:44px;padding:0 12px;display:flex;align-items:center;font:400 13px Mono,Menlo,monospace;box-shadow:inset 0 0 0 1px #cfd8e0}.page .fld+small{margin-top:4px}
 .back{color:var(--blue);font-weight:700;min-height:44px;text-align:left}
@@ -67,6 +67,7 @@ nav img{width:38px;height:38px;border-radius:10px;display:block}nav b{font-size:
 .card b{font-size:19px}.card p{color:#5a626c;font-size:15px}.card span{border-radius:12px;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;background:#fff;color:#084f84;box-shadow:inset 0 0 0 1px #cfd8e0;padding:0 14px}
 .card .code2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.card .code2 span:first-child{justify-content:flex-start;font:400 14px Mono,Menlo,monospace;color:#14171c}.card .done{background:#dff3e4;color:#17642f;box-shadow:none}
 .keys{background:var(--ink);color:#fff}.keys .lead{color:#f0dfd6;margin-top:18px}.keys .btn{margin-top:26px;background:var(--sky);color:var(--ink)}.card .got{color:#17642f;font-size:14px}
+.files{background:var(--sky)}.files .names{color:var(--ink)}.files .lead{margin-top:18px}.files .btn{margin-top:26px}.card .pic{justify-content:flex-start;gap:12px;color:#14171c}.card .pic svg{width:34px;height:34px;border-radius:7px;flex:none}
 .opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin-top:40px}.opts svg{width:100%;height:auto;display:block;margin-bottom:14px}.opts p{margin-top:4px;color:var(--soft)}
 .peach{background:#ffe6cf}.install{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(28px,5vw,72px);align-items:start}
 .code{position:relative;background:#1b1420;color:#fff;border-radius:16px;margin-top:28px;padding:24px;font:400 15px/1.9 Mono,Menlo,monospace}.code pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -80,7 +81,7 @@ footer{background:var(--deep);color:#d9eef0;padding:44px max(5vw,16px)}footer .i
 @media(max-width:640px){.stage{padding:0}.spaces{padding-left:0}.phone{position:relative;margin:auto}.term{height:320px;margin-top:-34px;padding-top:34px}.bar{display:none}.cols{grid-template-columns:minmax(0,118px) minmax(0,1fr)}.wake{position:static;margin-top:14px;text-align:center}.rules{grid-template-columns:minmax(0,1fr)}nav a.hide{display:none}.hero{padding-top:96px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
 </style></head><body>
-<nav><img src="icon-192.png" alt=""><b>Tap2Term</b><a class="hide" href="#why">Why</a><a class="hide" href="#restart">Restart buttons</a><a class="hide" href="#gcloud">Logins</a><a class="hide" href="#keys">Keys</a><a href="#install">Install</a><a class="hide" href="#safety">Safety</a><a href="https://github.com/monkeytower-internet-agency/tap2term">GitHub</a></nav>
+<nav><img src="icon-192.png" alt=""><b>Tap2Term</b><a class="hide" href="#why">Why</a><a class="hide" href="#restart">Restart buttons</a><a class="hide" href="#gcloud">Logins</a><a class="hide" href="#keys">Keys</a><a class="hide" href="#files">Files</a><a href="#install">Install</a><a class="hide" href="#safety">Safety</a><a href="https://github.com/monkeytower-internet-agency/tap2term">GitHub</a></nav>
 
 <header class="hero">
 <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -108,7 +109,7 @@ footer{background:var(--deep);color:#d9eef0;padding:44px max(5vw,16px)}footer .i
 <tr><th scope="row">in the Claude app</th><td class="y">Works</td><td class="n">No window, and not in <code>/resume</code></td></tr>
 <tr class="us"><th scope="row">with Tap2Term</th><td class="y">Works</td><td class="y">Already open in your terminal</td></tr>
 </tbody></table>
-<div class="who"><p><b>And there is more on the same page.</b> Start in your favourite folders with one tap, <a href="#restart">restart your dev servers</a> and <a href="#gcloud">renew logins</a> such as gcloud, GitHub or AWS, and <a href="#keys">put a key into a project’s .env</a>, all from the phone.</p><p><a href="https://github.com/anthropics/claude-code/issues/94369">The missing half is reported to Anthropic, still open.</a> If Claude learns it one day, t2t is still worth having for its extra features. If you never go back to the terminal and need no buttons, the Claude app is enough.</p></div>
+<div class="who"><p><b>And there is more on the same page.</b> Start in your favourite folders with one tap, <a href="#restart">restart your dev servers</a> and <a href="#gcloud">renew logins</a> such as gcloud, GitHub or AWS, <a href="#keys">put a key into a project’s .env</a> and <a href="#files">move files</a> between phone and project, all from the phone.</p><p><a href="https://github.com/anthropics/claude-code/issues/94369">The missing half is reported to Anthropic, still open.</a> If Claude learns it one day, t2t is still worth having for its extra features. If you never go back to the terminal and need no buttons, the Claude app is enough.</p></div>
 </div></section>
 
 <section class="band sea" id="restart"><div class="in restart">
@@ -150,6 +151,17 @@ fastapi-api
 <div class="card" role="img" aria-label="The key form on the phone: the name STRIPE_SECRET_KEY, a hidden value, saved in the .env file of the project"><b>Key for shop</b><p>Goes straight into the file on the computer, not through the chat.</p><div class="code2" style="grid-template-columns:minmax(0,1fr)"><span>STRIPE_SECRET_KEY</span></div><div class="code2"><span>••••••••••••••••</span><span>Paste</span></div><span class="done">✓ Saved in .env, ends in x7Qp</span><p class="got">Removed a line break at the end.</p></div>
 </div></section>
 
+<section class="band files" id="files"><div class="in restart">
+<div><h2 class="long">The picture is on the computer, and you need it on the phone? Or the other way round?</h2>
+<p class="lead"><b>Move it, straight into or out of the project folder.</b></p>
+<p class="names"><span>Photos</span><span>Screenshots</span><span>Clipboard pictures</span><span>Links</span><span>PDFs</span><span>Logs</span><span>any file up to 50 MB</span></p>
+<p class="lead">To the computer: choose files, paste a picture, or give a link and the computer gets the file. Change the name before you save, so Claude finds it where you say it is.</p>
+<p class="lead">To the phone: tap a file in the folder to save or share it. Hidden files, .env files and private keys are not on the list.</p>
+<a class="btn" href="https://github.com/monkeytower-internet-agency/tap2term#files">How files are handled</a></div>
+<div class="card" role="img" aria-label="The files sheet on the phone: choose files, paste, and the files of the project"><b>Files in shop</b><p>To the computer</p><div class="code2" style="grid-template-columns:repeat(2,minmax(0,1fr))"><span style="justify-content:center;font:inherit;font-weight:700;color:#084f84">Choose files</span><span>Paste</span></div><p>To the phone</p>
+<span class="pic"><svg viewBox="0 0 34 34" aria-hidden="true"><path fill="#ff9a4a" d="M0 0h34v34H0z"/><circle cx="17" cy="20" r="9" fill="#ffe08a"/><path fill="#0d5560" d="M0 22h34v12H0z"/></svg>hero.png</span><span class="pic"><svg viewBox="0 0 34 34" aria-hidden="true"><path fill="#fbded6" d="M0 0h34v34H0z"/><path stroke="#b3261e" stroke-width="3" d="M8 11h18M8 17h18M8 23h11"/></svg>invoice.pdf</span><span class="done">✓ Saved: logo.png</span></div>
+</div></section>
+
 <section class="band"><div class="in">
 <h2>It opens where you like to work</h2>
 <div class="opts" id="opts"></div></div></section>
@@ -169,7 +181,7 @@ claude "Set up Tap2Term for me, following INSTALL.md"</pre><button id="copy">Cop
 <div class="rules">
 <div><h3>Private network only</h3><p>The page lives in your own Tailscale network, not on the internet. Never publish it with Tailscale Funnel.</p></div>
 <div><h3>Only people you name</h3><p>Tailscale confirms who is asking. Everyone who is not on your list is refused.</p></div>
-<div><h3>The page sends no commands</h3><p>It can choose a folder, press a button you set up, hand over the code of a login and put a key into a project’s .env file. It never shows a key. Everything else happens in the Claude app, under your own Claude account.</p></div>
+<div><h3>The page sends no commands</h3><p>It can choose a folder, press a button you set up, hand over the code of a login, put a key into a project’s .env file and move files in and out of your projects. It never shows a key. Everything else happens in the Claude app, under your own Claude account.</p></div>
 <div><h3>You set the permissions</h3><p>Sessions follow your Claude Code settings. “Never ask” is possible, and only sensible on a computer you can afford to lose.</p></div>
 <div><h3>Not for shared computers</h3><p>Other accounts on the same computer could pretend to be you. Use it only where you trust everyone who can log in.</p></div>
 <div><h3>At your own risk</h3><p>Free software under the MIT licence, without any warranty. You are responsible for what your sessions and buttons do.</p></div>
@@ -194,7 +206,8 @@ const clock='18:42',bar=c=>`<div class="stat" style="color:${c}"><span>${clock}<
 const views={
 home:()=>`<div class="wall"></div>${bar('#fff')}<div class="grid">${apps.map(([n,s])=>n=='t2t'?`<button class="app t2t" data-do="open" aria-label="Open Tap2Term">${s}t2t</button>`:`<span class="app">${s}${n}</span>`).join('')}</div>${st.menu?`<div class="menu" id="menu"><button data-do="open">Preview it</button><a href="#install">Install it</a><a href="${repo}">Source on GitHub</a></div>`:''}<button class="hint" data-do="menu" aria-expanded="${st.menu}" aria-controls="menu">${st.live?'Session still running':'Go on, tap t2t'}<svg viewBox="0 0 13 9" aria-hidden="true"><path d="m1.500 7 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/></svg></button>`,
 app:()=>`<div class="page">${bar('#14171c')}<h3>Tap2Term</h3><small>studio-mac · signed in as you</small><button class="go" data-do="start">Start in shop</button><button class="go" data-do="start">Start in api</button>
-<small style="margin-top:6px">Your servers</small><div class="svc"><i class="${st.vite?'up':''}"></i>Vite · shop${again('vite')}</div><div class="svc"><i class="${st.busy=='api'?'':'up'}"></i>FastAPI · api${again('api')}</div><small style="margin-top:6px">Keys</small><div class="svc">shop/.env<button data-do="key">+ Key</button></div><button class="back" data-do="home" style="margin-top:auto">Home screen</button></div>`,
+<small style="margin-top:6px">Your servers</small><div class="svc"><i class="${st.vite?'up':''}"></i>Vite · shop${again('vite')}</div><div class="svc"><i class="${st.busy=='api'?'':'up'}"></i>FastAPI · api${again('api')}</div><small style="margin-top:6px">In the project</small><div class="svc">shop<button data-do="key">+ Key</button><button data-do="files">Files</button></div><button class="back" data-do="home" style="margin-top:auto">Home screen</button></div>`,
+files:()=>`<div class="page">${bar('#14171c')}<h3>Files in shop</h3><small>To the computer</small><button class="go" data-do="paste">Paste a picture</button><small style="margin-top:6px">To the phone</small>${[...(st.pic?['logo.png']:[]),'hero.png','invoice.pdf'].map(f=>`<div class="svc">${f}<button data-do="get" data-f="${f}">${st.got==f?'Saved ✓':'Save'}</button></div>`).join('')}<button class="back" data-do="open" style="margin-top:auto">Back</button></div>`,
 key:()=>`<div class="page">${bar('#14171c')}<h3>Key for shop</h3><small>Goes straight into the file on the computer, not through the chat.</small><small>Name</small><div class="fld">STRIPE_SECRET_KEY</div><small>Value</small><div class="fld">••••••••••••••••••••</div>${st.key?'<p style="color:#17642f;font-weight:700">✓ Saved in .env, ends in x7Qp</p><small>Removed a line break at the end.</small>':'<button class="go" data-do="save">Save</button>'}<button class="back" data-do="open" style="margin-top:auto">Back</button></div>`,
 wait:()=>`<div class="page">${bar('#14171c')}<h3>Tap2Term</h3><p>Starting a session in ${st.dir}…</p></div>`,
 chat:()=>`<div class="page">${bar('#14171c')}<h3>${st.dir} ${clock}</h3><small>In the Claude app</small><div class="chat">${st.said?'<p class="me">Fix the date picker in Safari</p><p>Found it: Safari reads the date without a time zone. Fixing it and running the tests.</p>':'<p>Ready when you are.</p>'}</div>${st.said?'<button class="go" data-do="home">Put the phone away</button>':'<button class="go" data-do="say">Send “Fix the date picker in Safari”</button>'}</div>`};
@@ -203,11 +216,11 @@ function draw(){
  const sp=['website','notes'];
  $('spaces').innerHTML='<p>spaces</p>'+sp.map(s=>`<p${st.live?'':s=='website'?' class="on"':''}>○ ${s}</p>`).join('')+(st.live?`<p class="on new">● ${st.dir} ${clock}</p>`:'');
  $('out').innerHTML=st.live?`<p><b>Claude Code</b></p><p class="dim">~/Projects/${st.dir}</p><p class="ok">/remote-control is active</p>${st.said?`<p class="me">❯ Fix the date picker in Safari</p><p>● Found it: Safari reads the date without a time zone.</p><p>● Edited DatePicker.tsx</p><p class="ok">● 48 tests passed</p><p>❯ <span class="dim">carry on here</span></p>`:'<p>❯ </p>'}`
-  :`<p class="dim">~/Projects/website $</p><p class="dim">Nobody at the desk.</p>${st.vite?'<p class="ok">vite: ready on port 5173</p>':'<p style="color:#ff9d8f">vite: not responding</p>'}<p class="ok">${st.api?'api: restarted, new code loaded':'api: running on port 8000'}</p>${st.key?'<p class="ok">shop/.env: STRIPE_SECRET_KEY saved</p>':''}`;
+  :`<p class="dim">~/Projects/website $</p><p class="dim">Nobody at the desk.</p>${st.vite?'<p class="ok">vite: ready on port 5173</p>':'<p style="color:#ff9d8f">vite: not responding</p>'}<p class="ok">${st.api?'api: restarted, new code loaded':'api: running on port 8000'}</p>${st.key?'<p class="ok">shop/.env: STRIPE_SECRET_KEY saved</p>':''}${st.pic?'<p class="ok">shop/logo.png: saved</p>':''}`;
 }
 $('screen').addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(!b){if(st.menu){st.menu=false;draw()}return}const d=b.dataset.do;if(d=='vite'||d=='api'){if(!st.busy){st.busy=d;draw();setTimeout(()=>{st[d]=true;st.busy='';draw();$('screen').querySelector(`[data-do=${d}]`)?.focus({preventScroll:true})},1100)}return}
  st.menu=d=='menu'&&!st.menu;
- if(d=='open')st.at=st.live?'chat':'app';if(d=='home')st.at='home';if(d=='say')st.said=true;if(d=='key'){st.at='key';st.key=false}if(d=='save')st.key=true;
+ if(d=='open')st.at=st.live?'chat':'app';if(d=='home')st.at='home';if(d=='say')st.said=true;if(d=='key'){st.at='key';st.key=false}if(d=='save')st.key=true;if(d=='files'){st.at='files';st.got=''}if(d=='paste')st.pic=true;if(d=='get')st.got=b.dataset.f;
  if(d=='start'){st.dir=b.textContent.split(' ').pop();st.at='wait';setTimeout(()=>{st.live=true;st.at='chat';draw()},900)}
  draw();$('screen').querySelector(st.menu?'.menu button':d=='menu'?'.hint':'button')?.focus({preventScroll:true})});
 draw();
