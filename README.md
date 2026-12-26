@@ -13,7 +13,7 @@ there is no window with it. The session ran on your computer all along, but with
 
 | You start it | On the phone | Back at your desk |
 | :-- | :-- | :-- |
-| in the terminal | works | works, but you had to be there to start it |
+| in the terminal | works when `/rc` (Remote Control) is on | works, but you had to be there to start it |
 | in the Claude app | works | no window, and not in `/resume` |
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
