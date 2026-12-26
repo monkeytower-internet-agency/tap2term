@@ -42,6 +42,11 @@
       "id": "aws",
       "label": "AWS",
       "aws_login": "default"
+    },
+    {
+      "id": "github",
+      "label": "GitHub",
+      "github_login": "octocat"
     }
   ],
   "allowed_users": [

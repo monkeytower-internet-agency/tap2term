@@ -11,9 +11,9 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0 auto;max-width:560px;height:100vh;height:100dvh;max-height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;padding:12px 16px}
 h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 10px;color:var(--muted);font-size:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;flex:none}.card:last-of-type{margin-bottom:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;flex:none}
 /* the folder list takes the height that is left, so everything fits on one screen */
-#start{flex:1 0 auto;display:flex;flex-direction:column}#login:not([hidden])~#start{display:none}
+#start{flex:1 0 auto;display:flex;flex-direction:column}
 button,input{font:inherit;min-height:46px;border-radius:10px}
 button{width:100%;font-weight:600;padding:11px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
@@ -24,27 +24,35 @@ input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:va
 .list button:last-child{border-bottom:0}.list p{color:var(--muted);margin:0;padding:12px}
 .crumb{font-weight:600;margin:8px 0;word-break:break-all}.crumb a{color:var(--accent);text-decoration:none}
 .msg{font-size:14px;color:var(--muted);margin-top:8px}.msg:empty{margin:0}.msg.bad{color:var(--bad)}.msg a{color:var(--accent);font-weight:600}
-#services{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-#services button{display:flex;align-items:center;gap:10px;padding:6px 12px;text-align:left;line-height:1.25}
-#services button>span:last-child{min-width:0;overflow-wrap:anywhere}#services small{display:block;font-weight:400;font-size:13px}
+#bar{display:flex;align-items:center;gap:10px;flex:none;text-align:left;font-weight:400;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:12px}
+#bar b{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#dots{display:flex;gap:4px}#dots .dot{width:11px;height:11px;border:0}
+#sheet{position:fixed;inset:auto 0 0;width:100%;max-width:560px;max-height:92dvh;margin:0 auto;padding:8px 16px 20px;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;background:var(--card);color:var(--fg);overflow:auto}
+#sheet::backdrop{background:#0009}#sheet[open]{animation:up .2s ease-out}@keyframes up{from{transform:translateY(100%)}}@media(prefers-reduced-motion:reduce){#sheet[open]{animation:none}}
+#grip{min-height:28px;padding:0;background:none}#grip::before{content:"";display:block;width:44px;height:4px;border-radius:2px;margin:auto;background:var(--muted)}
+#login:not([hidden])~#services{display:none}#services h2{font-size:14px;color:var(--muted);margin:10px 0 6px}#services h2:first-child{margin-top:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.tiles button{display:flex;align-items:center;gap:10px;padding:6px 12px;text-align:left;line-height:1.25}
+.tiles button>span:last-child{min-width:0;overflow-wrap:anywhere}.tiles small{display:block;font-weight:400;font-size:13px}.tiles .ghost{color:var(--fg);background:var(--bg)}
+#ldevice{font:700 28px ui-monospace,monospace;letter-spacing:2px;text-align:center;margin-bottom:10px;user-select:all}#login .go{margin-bottom:8px}
 #login h2{font-size:17px;margin:0 0 4px}#login p{margin:0 0 10px;color:var(--muted);font-size:14px}
 #login a.open{display:block;text-align:center;padding:11px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
 #lok{color:var(--ok);font-weight:600;font-size:18px;text-align:center;padding:16px 0}
 .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
 </style></head><body>
 <h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
-<div class="card" id="login" hidden><div id="lform"><h2 id="ltitle"></h2>
-<p>Sign in on the <span class="site"></span> page, copy the code it shows, then come back here.</p>
-<a class="open" id="lopen" target="_blank" hidden>Open the <span class="site"></span> page</a>
-<div class="two"><input id="lcode" aria-label="Code" placeholder="code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto">Paste</button></div>
-<button id="lgo">Log in</button><div class="two"><button class="ghost" id="lcancel">Cancel</button></div></div>
-<div id="lok" role="status" hidden></div><div class="msg" id="lmsg" role="status"></div></div>
 <div class="card" id="start"><div id="favs"></div>
 <div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
 <div class="two"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ New folder</button></div>
 <div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto">Create</button></div>
 <button id="go" disabled>Start here</button><div class="msg" id="msg" role="status"></div></div>
-<div class="card" id="services" hidden></div>
+<button id="bar" hidden aria-haspopup="dialog"><span id="dots" aria-hidden="true"></span><b id="sum"></b><span aria-hidden="true">▲</span></button>
+<dialog id="sheet" aria-label="Services"><button id="grip" aria-label="Close"></button>
+<div id="login" hidden><div id="lform"><h2 id="ltitle"></h2><p id="lhow"></p><div id="ldevice" hidden></div>
+<a class="open" id="lopen" target="_blank" hidden></a>
+<div id="lpart"><div class="two"><input id="lcode" aria-label="Code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto">Paste</button></div>
+<button id="lgo">Log in</button></div><div class="two"><button class="ghost" id="lcancel">Cancel</button></div></div>
+<div id="lok" role="status" hidden></div><div class="msg" id="lmsg" role="status"></div></div>
+<div id="services"></div></dialog>
 <script>
 const $ = id => document.getElementById(id), notes = {};
 let cur = null, first = true, busy = false;
@@ -90,28 +98,38 @@ async function press(b) {
   try { await call('button/' + b.id, {}); notes[b.id] = 'Done'; } catch (e) { notes[b.id] = e.message; }
   refresh();
 }
-// gcloud and AWS login: their page opens in its own tab, this card takes the code and closes both when it worked.
+// Logins: the service's page opens in its own tab. Most show a code to paste here; `device` ones want a code from here.
 let login = null, tab = null, checking = false;
 const lsay = (t, bad) => { $('lmsg').textContent = t; $('lmsg').className = 'msg' + (bad ? ' bad' : ''); };
-function showLogin(b, link) {
-  login = b; $('login').hidden = false; $('lform').hidden = false; $('lok').hidden = true;
-  $('ltitle').textContent = b.label + ' · ' + b.login; $('lcode').placeholder = 'code from ' + b.site;
-  document.querySelectorAll('.site').forEach(e => e.textContent = b.site);
-  $('lopen').hidden = !link; if (link) $('lopen').href = link; else $('lopen').removeAttribute('href');
+function showLogin(b, d) {
+  login = b; $('login').hidden = false; $('lform').hidden = false; $('lok').hidden = true; if (!$('sheet').open) $('sheet').showModal();
+  const device = d && d.device;
+  $('ltitle').textContent = b.label + ' · ' + b.login; $('lcode').placeholder = b.callback ? 'http://localhost:…' : 'code from ' + b.site;
+  $('lhow').textContent = !d ? '' : device ? 'Copy this code, enter it on the ' + b.site + ' page and approve. This closes by itself.' :
+    b.callback ? 'Sign in on the ' + b.site + ' page. At the end the browser cannot open a page: that is right. Copy its address (http://localhost…) and come back here.' :
+    'Sign in on the ' + b.site + ' page, copy the code it shows, then come back here.';
+  $('ldevice').hidden = !device; $('ldevice').textContent = device || ''; $('lpart').hidden = !d || !!device;
+  $('lopen').textContent = (device ? 'Copy code and open ' : 'Open the ') + b.site + (device ? '' : ' page');
+  $('lopen').hidden = !d; if (d) $('lopen').href = d.link; else $('lopen').removeAttribute('href');
 }
+$('lopen').onclick = () => { const c = $('ldevice').textContent; if (c && navigator.clipboard) navigator.clipboard.writeText(c).catch(() => {}); };
 function closeLogin() {
   login = null; $('login').hidden = true; $('lcode').value = ''; lsay('');
   if (tab) { try { tab.close(); } catch (e) {} tab = null; }
 }
+function loggedIn(who) {
+  checking = true; lsay(''); $('lform').hidden = true; $('lok').hidden = false; $('lok').textContent = '✓ Logged in: ' + who;
+  delete notes[login.id];
+  setTimeout(() => { closeLogin(); $('sheet').close(); checking = false; refresh(); }, 2000);
+}
 async function startLogin(b) {
   if (login || checking) return;
   delete notes[b.id];
-  tab = window.open('', '_blank');      // now, inside the tap: later the browser would block it
-  try { tab.document.body.textContent = 'Opening ' + b.site + '…'; } catch (e) {}
+  if (!b.waits) { tab = window.open('', '_blank'); try { tab.document.body.textContent = 'Opening ' + b.site + '…'; } catch (e) {} }   // now, inside the tap: later the browser would block it
   showLogin(b); lsay('Asking for the link…'); checking = true;
-  try { const d = await call('login/' + b.id, {}); showLogin(b, d.link); lsay(''); if (tab) tab.location.href = d.link; }
+  try { const d = await call('login/' + b.id, {}); showLogin(b, d); lsay(''); if (tab) tab.location.href = d.link; }
   catch (e) { closeLogin(); notes[b.id] = e.message; refresh(); }
-  checking = false; $('login').scrollIntoView({block: 'start'});
+  checking = false;
 }
 async function sendCode() {
   const code = $('lcode').value.trim();
@@ -119,9 +137,7 @@ async function sendCode() {
   checking = true; $('lgo').disabled = true; lsay('Checking…');
   try {
     const d = await call('login/' + login.id + '/code', {code});
-    lsay(''); $('lform').hidden = true; $('lok').hidden = false; $('lok').textContent = '✓ Logged in as ' + d.account;
-    delete notes[login.id];
-    setTimeout(() => { closeLogin(); checking = false; refresh(); }, 2000);
+    loggedIn(d.account);
   } catch (e) {
     checking = false;
     if (e.status === 409 || e.status === 500) { notes[login.id] = e.message; closeLogin(); refresh(); }   // a refused code ends the login
@@ -142,26 +158,44 @@ $('lcancel').onclick = async () => {
   try { await call('login/' + id + '/cancel', {}); closeLogin(); } catch (e) { lsay(e.message, true); }
   checking = false;
 };
+const short = b => b.label.replace(/^Restart /, ''), group = b => b.login ? 'Log in' : /^Restart /.test(b.label) ? 'Restart' : 'Run';
+const dotOf = b => { const d = el('span'); d.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); d.hidden = b.up === null && !b.login; return d; };
+$('bar').onclick = () => $('sheet').showModal();
+$('grip').onclick = () => $('sheet').close();
+$('sheet').onclick = e => { if (e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) $('sheet').close(); };
+let grab = null;      // swipe down closes
+$('sheet').ontouchstart = e => { grab = $('sheet').scrollTop ? null : e.touches[0].clientY; };
+$('sheet').ontouchend = e => { if (grab !== null && e.changedTouches[0].clientY - grab > 70) $('sheet').close(); };
 function services(buttons) {
-  $('services').hidden = !buttons.length;
-  $('services').replaceChildren(...buttons.map(b => {
-    const go = el('button', '', () => b.login ? startLogin(b) : press(b)), dot = el('span'), text = el('span', b.label.replace(/^Restart /, ''));
-    const does = b.login ? 'Log in' : /^Restart /.test(b.label) ? 'Restart' : 'Run';
-    dot.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); dot.hidden = b.up === null;
-    text.append(el('small', notes[b.id] && notes[b.id] !== 'Done' ? notes[b.id] : b.cooldown ? 'Wait ' + b.cooldown + ' s' : b.login && b.up ? 'Logged in' : does));
-    const state = b.up === null ? '' : b.login ? (b.up ? ', logged in' : ', not logged in') : b.up ? ', running' : ', not responding';
-    go.disabled = b.cooldown > 0; go.setAttribute('aria-label', (does === 'Restart' ? b.label : does + ' ' + b.label) + state);
-    go.append(dot, text); return go;
+  const bad = buttons.filter(b => b.up === false), down = bad.filter(b => !b.login), out = bad.filter(b => b.login), names = l => l.length > 2 ? l.length + ' services' : l.map(short).join(', ');
+  $('bar').hidden = !buttons.length; $('dots').replaceChildren(...buttons.map(dotOf));
+  $('sum').textContent = [down.length && 'Down: ' + names(down), out.length && 'Log in: ' + names(out)].filter(Boolean).join(' · ') || (buttons.some(b => b.checking && b.up === null) ? 'Checking…' : 'All good');
+  $('services').replaceChildren(...['Restart', 'Run', 'Log in'].flatMap(g => {
+    const mine = buttons.filter(b => group(b) === g); if (!mine.length) return [];
+    const grid = el('div'); grid.className = 'tiles'; grid.append(...mine.map(tile)); return [el('h2', g), grid];
   }));
 }
+function tile(b) {
+    const go = el('button', '', () => b.login ? startLogin(b) : press(b)), dot = dotOf(b), text = el('span', short(b)), does = group(b);
+    const state = b.up === null ? '' : b.login ? (b.up ? 'Logged in' : 'Logged out') : b.up ? 'Running' : 'Not responding';
+    text.append(el('small', notes[b.id] && notes[b.id] !== 'Done' ? notes[b.id] : b.cooldown ? 'Wait ' + b.cooldown + ' s' : state || (b.checking ? 'Checking…' : does)));
+    if (b.up) go.className = 'ghost';
+    go.disabled = b.cooldown > 0; go.setAttribute('aria-label', (does === 'Restart' ? b.label : does + ' ' + b.label) + (state && ', ' + state.toLowerCase()));
+    go.append(dot, text); return go;
+}
+let soon = null;
+const again = ms => { clearTimeout(soon); soon = setTimeout(refresh, ms); };
 async function refresh() {
   if (document.hidden) return;
   try {
     const d = await call('status');
     $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons);
-    if (d.buttons.some(b => b.checking)) setTimeout(refresh, 1000);
+    if (d.buttons.some(b => b.checking)) again(1000);
     const open = d.buttons.find(b => b.link);       // the phone may have reloaded this page while the other one was open
-    if (open && !login && !checking) showLogin(open, open.link);
+    if (open && !login && !checking) showLogin(open, open);
+    const mine = login && !checking && d.buttons.find(b => b.id === login.id);
+    if (mine && mine.waits && !mine.link) { if (mine.result === 'ok') loggedIn(mine.login); else { notes[mine.id] = mine.result || 'this login has ended, start again'; closeLogin(); refresh(); } }
+    if (mine && mine.waits && mine.link) again(2000);
     if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir); }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }
 }

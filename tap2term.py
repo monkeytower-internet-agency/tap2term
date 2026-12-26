@@ -15,6 +15,7 @@ same session in the terminal when you are back at your desk. Python standard lib
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import platform
@@ -62,22 +63,64 @@ STATIC = {
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
 }
-LOGINS = {      # button setting: what to run, with the setting's value for {}
-    "gcloud_login": {
-        "site": "Google", "name": "{}",
-        "value": re.compile(r"[^\s@-][^\s@]*@[^\s@]+"), "hint": 'the Google account, e.g. "you@example.com"',
+ACCOUNT, NAME_LIKE = re.compile(r"[^\s@-][^\s@]*@[^\s@]+"), re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,63}")
+GOOGLE = {"site": "Google", "link": re.compile(r"(https://accounts\.google\.com/\S+)\s"),
+          "code": re.compile(r"[A-Za-z0-9/._~%-]{10,1024}")}
+# Button setting: what to run, with the setting's value for {}. `code` is what the web page gives the user to paste here.
+# `device` is the other way round: the command shows a code for the web page and ends by itself. With `callback` the page
+# sends the browser to localhost, which fails on a phone: the user pastes that address. `proof`: the check must name {}.
+LOGINS = {
+    "claude_login": {
+        "site": "Claude", "label": "Claude", "name": "{}", "proof": True,
+        "value": ACCOUNT, "hint": 'the Claude account, e.g. "you@example.com"',
+        "login": ["claude", "auth", "login", "--email", "{}"],
+        "check": ["claude", "auth", "status"],
+        "link": re.compile(r"(https://claude\.(?:ai|com)/\S+)\s"),
+        "code": re.compile(r"[A-Za-z0-9_#./~=%-]{10,2048}"),
+    },
+    "github_login": {
+        "site": "GitHub", "label": "GitHub", "name": "{}", "proof": True,
+        "value": NAME_LIKE, "hint": 'the GitHub user name, e.g. "octocat"',
+        "login": ["gh", "auth", "login", "--hostname", "github.com", "--web", "--skip-ssh-key"],
+        "check": ["gh", "auth", "status", "--active", "--hostname", "github.com"],
+        "link": re.compile(r"(https://github\.com/login/device)\s"),
+        "device": re.compile(r"one-time code: (\S+)"),
+    },
+    "gcloud_login": GOOGLE | {
+        "label": "gcloud", "name": "{}",
+        "value": ACCOUNT, "hint": 'the Google account, e.g. "you@example.com"',
         "login": ["gcloud", "auth", "login", "{}", "--no-launch-browser", "--force", "--brief"],
         "check": ["gcloud", "auth", "print-access-token", "{}"],
-        "link": re.compile(r"(https://accounts\.google\.com/\S+)\s"),
-        "code": re.compile(r"[A-Za-z0-9/._~%-]{10,1024}"),
+    },
+    "gcloud_app_login": GOOGLE | {
+        "label": "gcloud for apps", "name": "application default credentials",
+        "value": ACCOUNT, "hint": 'the Google account for your own programs, e.g. "you@example.com"',
+        "login": ["gcloud", "auth", "application-default", "login", "--no-launch-browser"],
+        "check": ["gcloud", "auth", "application-default", "print-access-token"],
     },
     "aws_login": {
-        "site": "AWS", "name": "AWS profile {}",
-        "value": re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,63}"), "hint": 'the AWS profile, e.g. "default"',
+        "site": "AWS", "label": "AWS", "name": "AWS profile {}",
+        "value": NAME_LIKE, "hint": 'the AWS profile, e.g. "default"',
         "login": ["aws", "login", "--remote", "--profile", "{}"],
         "check": ["aws", "sts", "get-caller-identity", "--profile", "{}"],
         "link": re.compile(r"(https://(?:[a-z0-9-]+\.)*signin\.[a-z0-9.-]+/\S+)\s"),
         "code": re.compile(r"[A-Za-z0-9+/=_-]{10,8192}"),
+    },
+    "expo_login": {
+        "site": "Expo", "label": "Expo", "name": "{}", "proof": True,
+        "value": NAME_LIKE, "hint": 'the Expo user name, e.g. "you"',
+        "login": ["eas", "login", "--browser"],
+        "check": ["eas", "whoami"],
+        "link": re.compile(r"(https://expo\.dev/login\?\S+)\s"),
+        "code": re.compile(r"http://localhost:\d+/auth/callback\?[A-Za-z0-9&=_.~%+-]{10,2048}"), "callback": True,
+    },
+    "stripe_login": {
+        "site": "Stripe", "label": "Stripe", "name": "Stripe project {}",
+        "value": NAME_LIKE, "hint": 'the project name in the Stripe CLI, normally "default"',
+        "login": ["sh", "-c", 'stripe login --non-interactive -p "$0" && exec stripe login --complete-device -p "$0"', "{}"],
+        "check": ["stripe", "whoami", "-p", "{}"], "tool": "stripe",
+        "link": re.compile(r'"browser_url": "(https://[a-z0-9.-]+\.stripe\.com/[^"\s]+)"'),
+        "device": re.compile(r'"verification_code": "([^"]+)"'),
     },
 }
 LOGIN_LINK_S, LOGIN_CHECK_S, LOGIN_OPEN_S = 30, 60, 15 * 60
@@ -135,6 +178,8 @@ def config_problems(given: object) -> list[str]:
             kind = LOGINS[logins[0]]
             if not isinstance(b[logins[0]], str) or not kind["value"].fullmatch(b[logins[0]]):
                 out.append(f"button {b['id']}: {logins[0]} must be {kind['hint']}")
+            if "scopes" in b and not (logins[0] == "github_login" and re.fullmatch(r"[a-z_:]+(,[a-z_:]+)*", str(b["scopes"]))):
+                out.append(f"button {b['id']}: scopes is for github_login, e.g. \"project,workflow\"")
             continue
         if server is not None and not (isinstance(server, dict) and isinstance(server.get("dir"), str)
                                        and isinstance(server.get("port"), int)):
@@ -627,21 +672,41 @@ class Folders:
         return {"path": self.rel(p), "parent": None if p == self.root else self.rel(p.parent), "dirs": names}
 
 
-# --- gcloud and AWS login -------------------------------------------------------------------
+# --- logins ---------------------------------------------------------------------------------
 
-class CodeLogin:
-    """One login on the command line: it prints a link, then waits for the code the web page shows.
+def login_kind(button: dict) -> str | None:
+    return next((k for k in LOGINS if k in button), None)
 
-    The code only fits the process that made the link, so the process stays open in between. The command itself
-    refuses another account: gcloud compares it with `who`, aws asks before it changes a profile and gets no answer.
+
+def login_tool(kind: str) -> str:
+    return LOGINS[kind].get("tool") or LOGINS[kind]["login"][0]
+
+
+def check_login(kind: str, who: str) -> None:
+    """Raises a Problem unless `who` is logged in."""
+    shown = run([x.format(who) for x in LOGINS[kind]["check"]])
+    if LOGINS[kind].get("proof") and not re.search(rf"(?<![\w.@+-]){re.escape(who)}(?![\w.@+-])", shown, re.I):
+        raise Problem(f"that is another account than {who}")
+
+
+class Login:
+    """One login on the command line, open from the link it prints until the account is logged in.
+
+    The code only fits the process that made the link, so the process stays open in between. gcloud itself refuses
+    another account, aws asks before it changes a profile and gets no answer, and `proof` covers the others.
     """
 
-    def __init__(self, kind: str, who: str):
-        self.kind, self.who, self.output, self.url = LOGINS[kind], who, "", None
-        self.tool = self.kind["login"][0]
+    def __init__(self, button: dict, ended=lambda: None):
+        self.name = login_kind(button)
+        self.kind, self.who, self.tool = LOGINS[self.name], button[self.name], login_tool(self.name)
+        self.output, self.url, self.device, self.result, self.ended = "", None, None, None, ended
+        command = [x.format(self.who) for x in self.kind["login"]]
+        if button.get("scopes"):
+            command += ["--scopes", button["scopes"]]
         try:
-            self.proc = subprocess.Popen([x.format(who) for x in self.kind["login"]],
-                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.proc = subprocess.Popen(command, stdin=subprocess.DEVNULL if "device" in self.kind else subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         env=os.environ | {"BROWSER": "none", "NO_COLOR": "1"})      # no window on the computer
         except FileNotFoundError:
             raise Problem(f"{self.tool} is not installed, or not on the service's PATH") from None
         self.reader = threading.Thread(target=self._read, daemon=True)
@@ -653,26 +718,46 @@ class CodeLogin:
     def _read(self) -> None:
         for chunk in iter(lambda: os.read(self.proc.stdout.fileno(), 4096), b""):
             self.output += chunk.decode(errors="replace")
+        if "device" in self.kind:
+            self.proc.wait()
+            try:
+                self.verify()
+                self.result = "ok"
+            except Problem as e:
+                self.result = str(e)
+            self.ended()
 
-    def link(self) -> str:
+    def link(self) -> dict:
         deadline = time.monotonic() + LOGIN_LINK_S
         while time.monotonic() < deadline:
-            found = self.kind["link"].search(self.output)
-            if found:
-                self.url = found[1]
-                return self.url
-            if not self.reader.is_alive():
+            ended = not self.reader.is_alive()
+            link = self.kind["link"].search(self.output)
+            device = self.kind["device"].search(self.output) if "device" in self.kind else None
+            if link and (device or "device" not in self.kind):
+                self.device, self.url = device and device[1], link[1]
+                if self.name == "gcloud_app_login":        # it takes no account: preselect it on Google's page
+                    self.url += "&login_hint=" + urllib.parse.quote(self.who)
+                return self.state()
+            if ended or "already logged in" in self.output:       # eas asks whether to go on
                 break
             time.sleep(0.1)
         self.cancel()
         raise Problem(self.why(f"{self.tool} showed no login link"))
 
     def waiting(self) -> bool:
-        return self.url is not None and self.proc.poll() is None
+        return self.url is not None and (self.result is None if "device" in self.kind else self.proc.poll() is None)
+
+    def state(self) -> dict:
+        """The link and, for a device login, the code to enter there, while it waits; then how a device login ended."""
+        waiting = self.waiting()
+        return {"link": self.url if waiting else None, "device": self.device if waiting else None, "result": self.result}
 
     def finish(self, code: str) -> None:
         try:
-            self.proc.stdin.write(code.encode() + b"\n")
+            if self.kind.get("callback"):
+                self.call_back(code)
+            else:
+                self.proc.stdin.write(code.encode() + b"\n")
             self.proc.stdin.close()
             self.proc.wait(LOGIN_CHECK_S)
         except OSError:
@@ -681,14 +766,37 @@ class CodeLogin:
             self.cancel()
             raise Problem(f"{self.tool} did not answer") from None
         self.cancel()
+        self.verify()
+        self.ended()
+
+    def call_back(self, address: str) -> None:
+        """Open the pasted address here, where the login listens. Its port comes from our own link, not from the page."""
+        port = urllib.parse.urlsplit(urllib.parse.parse_qs(urllib.parse.urlsplit(self.url).query)["redirect_uri"][0]).port
+        connection = http.client.HTTPConnection("localhost", port, timeout=LOGIN_CHECK_S)
+        try:
+            connection.request("GET", "/auth/callback?" + urllib.parse.urlsplit(address).query)
+            connection.getresponse()
+        except http.client.HTTPException:
+            pass                            # the process says whether it worked
+        finally:
+            connection.close()
+
+    def verify(self) -> None:
+        if self.proc.returncode < 0:
+            raise Problem("this login has ended, start again")
         if self.proc.returncode:
-            raise Problem(self.why(f"{self.tool} refused the code"))
+            raise Problem(self.why(f"{self.tool} refused the login"))
+        if self.kind.get("proof"):
+            check_login(self.name, self.who)
 
     def why(self, otherwise: str) -> str:
-        self.reader.join(2)
+        if threading.current_thread() is not self.reader:
+            self.reader.join(2)
         if "Do you want to overwrite" in self.output:
             return "that is another AWS login than this profile uses"
-        errors = re.findall(r"ERROR\]?: (?:\(\S+\) )?(.+)", self.output)
+        if "already logged in" in self.output:
+            return "already logged in"
+        errors = re.findall(r"(?:ERROR\]?|Error|Couldn't log in|failed to authenticate via web browser): (?:\(\S+\) )?(.+)", self.output)
         return errors[-1].strip()[:300] if errors else otherwise
 
     def cancel(self) -> None:
@@ -702,7 +810,7 @@ class LoginCheck:
     """Is `who` logged in? Asked in the background when the page opens, then every few minutes while it is open."""
 
     def __init__(self, kind: str, who: str):
-        self.command = [x.format(who) for x in LOGINS[kind]["check"]]
+        self.kind, self.who = kind, who
         self.up, self.thread = None, None
         self.asked = self.checked = -1e9
 
@@ -721,14 +829,10 @@ class LoginCheck:
 
     def _check(self) -> None:
         try:
-            run(self.command)
+            check_login(self.kind, self.who)
             self.up = True
         except Problem:
             self.up = False
-
-
-def login_kind(button: dict) -> str | None:
-    return next((k for k in LOGINS if k in button), None)
 
 
 # --- web ------------------------------------------------------------------------------------
@@ -812,7 +916,8 @@ class App:
             return {}
         login = self.logins.get(button["id"])
         return {"login": LOGINS[kind]["name"].format(button[kind]), "site": LOGINS[kind]["site"],
-                "link": login.url if login and login.waiting() else None,
+                "callback": "callback" in LOGINS[kind], "waits": "device" in LOGINS[kind],
+                **(login.state() if login else {"link": None}),
                 **self.checks[button["id"]].look()}
 
     def login(self, key: str, step: str, code: object) -> tuple[int, dict]:
@@ -826,18 +931,18 @@ class App:
                 if login is None or not login.waiting():
                     return 409, {"error": "this login has ended, start again"}
                 code = code.strip() if isinstance(code, str) else ""
-                if not LOGINS[kind]["code"].fullmatch(code):
-                    return 400, {"error": f"that is not the code from the {LOGINS[kind]['site']} page"}
+                if "code" not in LOGINS[kind] or not LOGINS[kind]["code"].fullmatch(code):
+                    what = "address that starts with http://localhost" if "callback" in LOGINS[kind] else f"code from the {LOGINS[kind]['site']} page"
+                    return 400, {"error": f"that is not the {what}"}
                 login.finish(code)
-                self.checks[key].start()
                 return 200, {"account": LOGINS[kind]["name"].format(login.who)}
             if login:
                 login.cancel()
                 del self.logins[key]
             if step == "cancel":
                 return 200, {"ok": True}
-            login = self.logins[key] = CodeLogin(kind, button[kind])
-            return 201, {"link": login.link()}
+            login = self.logins[key] = Login(button, self.checks[key].start)
+            return 201, login.link()
 
     def press(self, key: str) -> tuple[int, dict]:
         button = self.buttons.get(key)
@@ -970,18 +1075,17 @@ def ask(question: str, options: dict[str, str], default: str) -> str:
 def ask_logins(buttons: list[dict]) -> list[dict]:
     """A login button for each service the user names, of those whose command is installed and that have none yet."""
     new, ids = [], {b["id"] for b in buttons}
-    kinds = [k for k in LOGINS if shutil.which(LOGINS[k]["login"][0]) and not any(k in b for b in buttons)]
+    kinds = [k for k in LOGINS if shutil.which(login_tool(k)) and not any(k in b for b in buttons)]
     if kinds:
         print("\nWhich services do you want to log in to from the phone? Leave empty for no button.")
     for kind in kinds:
-        tool = LOGINS[kind]["login"][0]
+        key, label = kind.removesuffix("_login").replace("_", "-"), LOGINS[kind]["label"]
         while True:
-            who = input(f"  {tool}: {LOGINS[kind]['hint']}\n  > ").strip()
+            who = input(f"  {label}: {LOGINS[kind]['hint']}\n  > ").strip()
             if not who or LOGINS[kind]["value"].fullmatch(who):
                 break
         if who:
-            key = tool if tool not in ids else f"{tool}-login"
-            new.append({"id": key, "label": tool if tool != "aws" else "AWS", kind: who})
+            new.append({"id": key if key not in ids else f"{key}-login", "label": label, kind: who})
     return new
 
 

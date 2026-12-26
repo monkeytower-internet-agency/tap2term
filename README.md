@@ -18,7 +18,7 @@ there is no window with it. The session ran on your computer all along, but with
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
 And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons)
-and log in to [gcloud](#gcloud-login) or [AWS](#aws-login), all from the phone.
+and [renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe), all from the phone.
 
 **You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
 
@@ -97,29 +97,36 @@ Add what it suggests with `setup --button <id>`, or write your own:
 
 `command` is a list of words and runs without a shell. `check` is optional: it shows a green or red dot.
 
-## gcloud login
+## Login buttons
 
-Google Cloud logins expire, and `gcloud auth login` wants a terminal. This button does it from the phone:
+Logins on the command line expire, and renewing them wants a terminal. These buttons do it from the phone:
 
-```json
-{"id": "gcloud", "label": "gcloud auth login", "gcloud_login": "you@example.com"}
-```
-
-**Log in** opens Google's page for that account. Copy the code it shows, go back to t2t and press **Paste**. The page says it
-worked for two seconds, then closes. The dot is green while that account is logged in, red when it is not;
-gcloud keeps an access token for up to an hour, so it can turn red that much late. Only that account is accepted, and it becomes gcloud's active account. The
-login on the computer waits 15 minutes for the code.
-
-## AWS login
-
-The same for `aws login` (AWS CLI 2.32 or newer), which ends after 12 hours at most:
+| Button setting | Runs | Value |
+|---|---|---|
+| `claude_login` | `claude auth login` | your Claude account, `"you@example.com"` |
+| `github_login` | `gh auth login` | your GitHub user name |
+| `gcloud_login` | `gcloud auth login` | the Google account |
+| `gcloud_app_login` | `gcloud auth application-default login` | the Google account; this login is for your own programs |
+| `aws_login` | `aws login` (AWS CLI 2.32 or newer) | the AWS profile, often `"default"` |
+| `expo_login` | `eas login` | your Expo user name |
+| `stripe_login` | `stripe login` (Stripe CLI 1.50 or newer) | the CLI's project name, normally `"default"` |
 
 ```json
-{"id": "aws", "label": "Amazon SES", "aws_login": "default"}
+{"id": "gcloud", "label": "gcloud", "gcloud_login": "you@example.com"},
+{"id": "aws", "label": "AWS", "aws_login": "default"}
 ```
 
-`aws_login` is the AWS profile. It needs a region (`aws configure set region eu-central-1 --profile default`) and must not hold
-access keys. If the profile already belongs to an AWS login, no other one is accepted; the first login decides.
+Tap the bar at the bottom of the page: the buttons slide up. The bar names what needs a login. Tap a service, sign in on its
+page, copy the code it shows, go back to t2t and press **Paste**. GitHub and Stripe work the other way round: t2t
+shows a code for their page. Expo ends on a page that does not load; copy that page's address and paste it.
+
+- The dot is green while you are logged in. gcloud keeps an access token for up to an hour, so it can turn red that much late.
+- Another account than the one you set is reported as an error. For `gcloud_app_login` and `stripe_login` t2t cannot tell.
+- The login on the computer waits 15 minutes.
+- **AWS:** the login ends after 12 hours at most. The profile needs a region (`aws configure set region eu-central-1 --profile default`)
+  and must not hold access keys. The first login decides which AWS user the profile accepts.
+- **GitHub:** a new login has gh's standard rights. If yours has more, name them: `"scopes": "project,workflow"`.
+- **Expo:** `eas` starts no new login while you are logged in; run `eas logout` first to change the account.
 
 ## Security
 
@@ -130,7 +137,7 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder, press a button and send the code of a gcloud or AWS login, nothing else. It cannot send a command or a prompt.
+- The phone can choose a folder, press a button and send the code of a login, nothing else. It cannot send a command or a prompt.
   Commands come only from your config file.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
 - Claude is started by its full path, so a shell alias that skips permission checks does not apply.
