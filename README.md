@@ -97,7 +97,8 @@ Google Cloud logins expire, and `gcloud auth login` wants a terminal. This butto
 ```
 
 **Log in** opens Google's page for that account. Copy the code it shows, go back to t2t and press **Paste**. The page says it
-worked for two seconds, then closes. Only that account is accepted, and it becomes gcloud's active account. The
+worked for two seconds, then closes. The dot is green while that account is logged in, red when it is not;
+gcloud keeps an access token for up to an hour, so it can turn red that much late. Only that account is accepted, and it becomes gcloud's active account. The
 login on the computer waits 15 minutes for the code.
 
 ## Security

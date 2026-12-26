@@ -9,20 +9,22 @@
 :root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6570;--ok:#1a7f37;--bad:#c62828;--accent:#0b6fb8;--on:#fff;--line:#dfe3e8}
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b1f25;--fg:#eef1f4;--muted:#9aa3ad;--ok:#4cc46a;--bad:#ff6b6b;--accent:#4aa8ef;--on:#0c1116;--line:#2b3139}}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0 auto;max-width:560px;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;padding:16px}
-h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 16px;color:var(--muted);font-size:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+body{margin:0 auto;max-width:560px;height:100vh;height:100dvh;max-height:900px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;padding:12px 16px}
+h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 10px;color:var(--muted);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;flex:none}.card:last-of-type{margin-bottom:0}
+/* the folder list takes the height that is left, so everything fits on one screen */
+#start{flex:1 0 auto;display:flex;flex-direction:column}#login:not([hidden])~#start{display:none}
 button,input{font:inherit;min-height:46px;border-radius:10px}
 button{width:100%;font-weight:600;padding:11px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
-#favs button{margin-bottom:8px}.two{display:flex;gap:8px;margin:8px 0}
+#favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}#favs button{padding:8px}.two{display:flex;gap:8px;margin:8px 0}
 input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
-.list{border:1px solid var(--line);border-radius:10px;max-height:300px;overflow:auto}
+.list{border:1px solid var(--line);border-radius:10px;flex:1 1 0;height:0;min-height:96px;overflow:auto}
 .list button{background:transparent;color:var(--fg);font-weight:400;text-align:left;border-radius:0;border-bottom:1px solid var(--line)}
 .list button:last-child{border-bottom:0}.list p{color:var(--muted);margin:0;padding:12px}
-.crumb{font-weight:600;margin:4px 0 8px;word-break:break-all}.crumb a{color:var(--accent);text-decoration:none}
-.msg{font-size:14px;color:var(--muted);margin-top:8px;min-height:1.2em}.msg.bad{color:var(--bad)}.msg a{color:var(--accent);font-weight:600}
-.svc{display:flex;align-items:center;gap:10px;margin-bottom:8px}.svc button{width:auto;margin-left:auto;padding:8px 14px}
+.crumb{font-weight:600;margin:8px 0;word-break:break-all}.crumb a{color:var(--accent);text-decoration:none}
+.msg{font-size:14px;color:var(--muted);margin-top:8px}.msg:empty{margin:0}.msg.bad{color:var(--bad)}.msg a{color:var(--accent);font-weight:600}
+.svc{display:flex;align-items:center;gap:10px;margin-bottom:8px}.svc:last-child{margin-bottom:0}.svc button{width:auto;margin-left:auto;padding:8px 14px}
 .svc>div{min-width:0;overflow-wrap:anywhere}.svc button{flex:none}
 #login h2{font-size:17px;margin:0 0 4px}#login p{margin:0 0 10px;color:var(--muted);font-size:14px}
 #login a.open{display:block;text-align:center;padding:11px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
@@ -36,7 +38,7 @@ input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:va
 <div class="two"><input id="lcode" aria-label="Code from Google" placeholder="code from Google" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto">Paste</button></div>
 <button id="lgo">Log in</button><div class="two"><button class="ghost" id="lcancel">Cancel</button></div></div>
 <div id="lok" role="status" hidden></div><div class="msg" id="lmsg" role="status"></div></div>
-<div class="card"><div id="favs"></div>
+<div class="card" id="start"><div id="favs"></div>
 <div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
 <div class="two"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ New folder</button></div>
 <div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto">Create</button></div>
@@ -143,7 +145,7 @@ function services(buttons) {
   $('services').replaceChildren(...buttons.map(b => {
     const row = el('div'), dot = el('span'), go = el('button', b.cooldown ? 'Wait ' + b.cooldown + ' s' : /^Restart /.test(b.label) ? 'Restart' : b.login ? 'Log in' : 'Run', () => b.login ? startLogin(b) : press(b)), text = el('div', b.label.replace(/^Restart /, ''));
     row.className = 'svc'; dot.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); dot.hidden = b.up === null;
-    dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', b.up ? 'running' : 'not responding');
+    dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', b.login ? (b.up ? 'logged in' : 'not logged in') : b.up ? 'running' : 'not responding');
     go.disabled = b.cooldown > 0; go.setAttribute('aria-label', b.label);
     if (notes[b.id]) { const n = el('div', notes[b.id]); n.className = 'msg'; n.style.margin = 0; text.append(n); }
     row.append(dot, text, go); return row;
@@ -154,6 +156,7 @@ async function refresh() {
   try {
     const d = await call('status');
     $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons);
+    if (d.buttons.some(b => b.checking)) setTimeout(refresh, 1000);
     const open = d.buttons.find(b => b.link);       // the phone may have reloaded this page while Google was open
     if (open && !login && !checking) showLogin(open, open.link);
     if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir); }

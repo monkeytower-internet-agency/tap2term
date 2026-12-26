@@ -65,6 +65,7 @@ STATIC = {
 GOOGLE_LINK = re.compile(r"(https://accounts\.google\.com/\S+)\s")
 GOOGLE_CODE = re.compile(r"^[A-Za-z0-9/._~%-]{10,1024}$")
 LOGIN_LINK_S, LOGIN_CHECK_S, LOGIN_OPEN_S = 30, 60, 15 * 60
+LOGIN_FRESH_S, PAGE_AWAY_S = 5 * 60, 15      # the open page asks for the status every 5 s
 LINK_WAIT_S, START_COOLDOWN_S, BUTTON_COOLDOWN_S, MAX_BODY = 40, 5, 20, 2048
 
 
@@ -676,6 +677,34 @@ class GcloudLogin:
         self.proc.wait()
 
 
+class LoginCheck:
+    """Is `account` logged in? Asked in the background when the page opens, then every few minutes while it is open."""
+
+    def __init__(self, account: str):
+        self.account, self.up, self.thread = account, None, None
+        self.asked = self.checked = -1e9
+
+    def look(self) -> dict:
+        now = time.monotonic()
+        if now - self.asked > PAGE_AWAY_S or now - self.checked > LOGIN_FRESH_S:
+            self.start()
+        self.asked = now
+        return {"up": self.up, "checking": self.thread is not None and self.thread.is_alive()}
+
+    def start(self) -> None:
+        if self.thread is None or not self.thread.is_alive():
+            self.checked = time.monotonic()
+            self.thread = threading.Thread(target=self._check, daemon=True)
+            self.thread.start()
+
+    def _check(self) -> None:
+        try:
+            run(["gcloud", "auth", "print-access-token", self.account])
+            self.up = True
+        except Problem:
+            self.up = False
+
+
 # --- web ------------------------------------------------------------------------------------
 
 class App:
@@ -685,6 +714,7 @@ class App:
         self.buttons = {b["id"]: b for b in cfg["buttons"]}
         self.last, self.lock, self.whois_cache = {}, threading.Lock(), {}
         self.logins, self.login_lock = {}, threading.Lock()
+        self.checks = {b["id"]: LoginCheck(b["gcloud_login"]) for b in cfg["buttons"] if "gcloud_login" in b}
 
     def user(self, peer: str, headers) -> str | None:
         """Who is asking, or None. The proof comes from Tailscale, never from the page."""
@@ -750,11 +780,12 @@ class App:
         return 201, {"path": self.folders.rel(parent / name)}
 
     def login_state(self, button: dict) -> dict:
-        """For a login button: its account, and the Google link while a login waits for its code."""
+        """For a login button: its account, whether it is logged in, and the Google link while a login waits for its code."""
         if "gcloud_login" not in button:
             return {}
         login = self.logins.get(button["id"])
-        return {"login": button["gcloud_login"], "link": login.url if login and login.waiting() else None}
+        return {"login": button["gcloud_login"], "link": login.url if login and login.waiting() else None,
+                **self.checks[button["id"]].look()}
 
     def login(self, key: str, step: str, code: object) -> tuple[int, dict]:
         button = self.buttons.get(key)
@@ -769,6 +800,7 @@ class App:
                 if not GOOGLE_CODE.match(code):
                     return 400, {"error": "that is not the code from the Google page"}
                 login.finish(code)
+                self.checks[key].start()
                 return 200, {"account": login.account}
             if login:
                 login.cancel()
