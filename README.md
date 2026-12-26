@@ -17,11 +17,14 @@ there is no window with it. The session ran on your computer all along, but with
 | in the Claude app | works | no window, and not in `/resume` |
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
-**You don't need it** if you never go back to the terminal. Then the Claude app is enough.
+And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons)
+and [log in to gcloud](#gcloud-login), all from the phone.
+
+**You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
 
 The missing half is reported to Anthropic
 ([anthropics/claude-code#94369](https://github.com/anthropics/claude-code/issues/94369)). If Claude Code learns to do
-this itself, you will not need this project any more, and that is fine.
+this itself, the buttons are still worth having.
 
 ## What you need
 
