@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 from unittest import mock
 
@@ -178,3 +179,19 @@ class AwsLogin(Server):
         self.assertEqual(t.config_problems(good | {"buttons": [button]}), [])
         for bad in ({"aws_login": "--debug"}, {"aws_login": "a b"}, {"aws_login": None}, {"gcloud_login": ME}):
             self.assertTrue(t.config_problems(good | {"buttons": [button | bad]}), bad)
+
+
+class Setup(unittest.TestCase):
+    def ask(self, *answers, buttons=(), installed=("gcloud", "aws")):
+        with mock.patch.object(t.shutil, "which", lambda x: x if x in installed else None), \
+                mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
+            return t.ask_logins(list(buttons))
+
+    def test_setup_asks_which_services(self):
+        gcloud = {"id": "gcloud", "label": "gcloud", "gcloud_login": ME}
+        aws = {"id": "aws", "label": "AWS", "aws_login": "default"}
+        self.assertEqual(self.ask("me", ME, "default"), [gcloud, aws])
+        self.assertEqual(self.ask("", ""), [])
+        self.assertEqual(self.ask("default", buttons=[gcloud]), [aws])
+        self.assertEqual(self.ask(installed=()), [])
+        self.assertEqual(self.ask(ME, "", buttons=[{"id": "gcloud"}])[0]["id"], "gcloud-login")

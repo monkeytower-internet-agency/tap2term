@@ -967,6 +967,24 @@ def ask(question: str, options: dict[str, str], default: str) -> str:
             return keys[int(got) - 1]
 
 
+def ask_logins(buttons: list[dict]) -> list[dict]:
+    """A login button for each service the user names, of those whose command is installed and that have none yet."""
+    new, ids = [], {b["id"] for b in buttons}
+    kinds = [k for k in LOGINS if shutil.which(LOGINS[k]["login"][0]) and not any(k in b for b in buttons)]
+    if kinds:
+        print("\nWhich services do you want to log in to from the phone? Leave empty for no button.")
+    for kind in kinds:
+        tool = LOGINS[kind]["login"][0]
+        while True:
+            who = input(f"  {tool}: {LOGINS[kind]['hint']}\n  > ").strip()
+            if not who or LOGINS[kind]["value"].fullmatch(who):
+                break
+        if who:
+            key = tool if tool not in ids else f"{tool}-login"
+            new.append({"id": key, "label": tool if tool != "aws" else "AWS", kind: who})
+    return new
+
+
 def me_on_tailscale() -> tuple[str, str]:
     """(login name, this computer's tailnet name); empty strings when unknown."""
     try:
@@ -1010,6 +1028,8 @@ def setup(a) -> None:
         for x in new:
             if x["button"]["id"] in (a.button or []) or (talk and input(f"  {describe(x)}\n    Add it? [y/N] ").strip().lower() in ("y", "yes")):
                 buttons.append(x["button"])
+    if talk:
+        buttons += ask_logins(buttons)
     cfg["buttons"] = buttons
     problems = config_problems(cfg)
     if problems:
