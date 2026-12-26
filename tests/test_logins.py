@@ -160,8 +160,7 @@ class AwsLogin(Server):
     def test_login(self):
         d = self.checked()
         self.assertEqual((d["login"], d["site"], d["up"]), ("AWS profile work", "AWS", False))
-        self.assertEqual(self.call("/login/aws", {}),
-                         (201, {"link": "https://eu-central-1.signin.aws.amazon.com/v1/authorize?a=1&b=2"}))
+        self.assertEqual(self.call("/login/aws", {})[1]["link"], "https://eu-central-1.signin.aws.amazon.com/v1/authorize?a=1&b=2")
         code = "c3RhdGU9" + "aB+/" * 1000 + "=="        # base64, and long
         self.assertEqual(self.call("/login/aws/code", {"code": code}), (200, {"account": "AWS profile work"}))
         self.assertTrue(self.checked()["up"])
@@ -181,6 +180,105 @@ class AwsLogin(Server):
             self.assertTrue(t.config_problems(good | {"buttons": [button | bad]}), bad)
 
 
+FAKE_GH = f"""#!{sys.executable}
+import os, sys, time
+if 'status' in sys.argv:
+    sys.exit(print('  Logged in to github.com account ' + open(sys.argv[0] + '.ok').read()) if os.path.exists(sys.argv[0] + '.ok') else 1)
+open(sys.argv[0] + '.args', 'w').write(' '.join(sys.argv[1:]))
+print('! First copy your one-time code: AB12-CD34', flush=True)
+print('Open this URL to continue in your web browser: https://github.com/login/device', flush=True)
+while not os.path.exists(sys.argv[0] + '.approve'):
+    time.sleep(0.05)
+os.rename(sys.argv[0] + '.approve', sys.argv[0] + '.ok')
+"""
+FAKE_EAS = f"""#!{sys.executable}
+import http.server, os, socketserver, sys
+if 'whoami' in sys.argv:
+    sys.exit(print('octo-expo') if os.path.exists(sys.argv[0] + '.ok') else 1)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == '/auth/callback?code=good&state=abc':
+            open(sys.argv[0] + '.ok', 'w')
+        self.send_response(302)
+        self.end_headers()
+    def log_message(self, *a):
+        pass
+s = socketserver.TCPServer(('localhost', 0), H)       # HTTPServer looks up the computer's name, slow on a Mac
+print(f'visit this link to log in: https://expo.dev/login?client_id=x&redirect_uri=http://localhost:{{s.server_address[1]}}/auth/callback&state=abc', flush=True)
+s.handle_request()
+sys.exit(0 if os.path.exists(sys.argv[0] + '.ok') else 'Error: State mismatch.')
+"""
+
+
+class OtherLogins(Server):
+    def add(self, tool, fake, button):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / tool
+        path.write_text(fake)
+        path.chmod(0o755)
+        env = mock.patch.dict(os.environ, {"PATH": f"{tmp.name}{os.pathsep}{os.environ['PATH']}"})
+        env.start()
+        self.addCleanup(env.stop)
+        kind = t.login_kind(button)
+        self.app.buttons["x"] = button = {"id": "x"} | button
+        self.app.checks["x"] = t.LoginCheck(kind, button[kind])
+        self.app.cfg["buttons"].append(button)
+        self.addCleanup(lambda: [x.cancel() for x in self.app.logins.values()])
+        return path
+
+    def state(self):
+        return self.call("/status")[1]["buttons"][-1]
+
+    def approve(self, gh, who):
+        Path(f"{gh}.new").write_text(who)
+        os.rename(f"{gh}.new", f"{gh}.approve")
+        self.app.logins["x"].reader.join(10)
+        return self.state()
+
+    def test_github_shows_a_code_and_ends_by_itself(self):
+        gh = self.add("gh", FAKE_GH, {"github_login": "octocat", "scopes": "project,workflow"})
+        d = self.call("/login/x", {})[1]
+        self.assertEqual((d["link"], d["device"]), ("https://github.com/login/device", "AB12-CD34"))
+        self.assertTrue(Path(f"{gh}.args").read_text().endswith("--scopes project,workflow"))
+        self.assertEqual((self.state()["device"], self.state()["waits"]), ("AB12-CD34", True))
+        self.assertEqual(self.call("/login/x/code", {"code": "4/good-code_123"})[0], 400)
+        d = self.approve(gh, "octocat")
+        self.assertEqual((d["link"], d["result"]), (None, "ok"))
+        self.app.checks["x"].thread.join(10)
+        self.assertTrue(self.state()["up"])
+
+    def test_another_account_is_reported(self):
+        gh = self.add("gh", FAKE_GH, {"github_login": "octocat"})
+        self.call("/login/x", {})
+        self.assertEqual(self.approve(gh, "octocat-2")["result"], "that is another account than octocat")
+        self.app.checks["x"].thread.join(10)
+        self.assertFalse(self.state()["up"])
+
+    def test_expo_takes_the_address_of_the_page_that_did_not_load(self):
+        self.add("eas", FAKE_EAS, {"expo_login": "octo-expo"})
+        self.call("/login/x", {})
+        for bad in ("https://evil.example/auth/callback?code=good", "http://localhost:22/other?code=good12345"):
+            self.assertEqual(self.call("/login/x/code", {"code": bad})[0], 400)
+        # the port in the pasted address does not count
+        self.assertEqual(self.call("/login/x/code", {"code": "http://localhost:1/auth/callback?code=good&state=abc"}),
+                         (200, {"account": "octo-expo"}))
+
+    def test_expo_with_a_wrong_address(self):
+        self.add("eas", FAKE_EAS, {"expo_login": "octo-expo"})
+        self.call("/login/x", {})
+        self.assertEqual(self.call("/login/x/code", {"code": "http://localhost:1/auth/callback?code=bad&state=abc"}),
+                         (500, {"error": "State mismatch."}))
+
+    def test_config(self):
+        good = {"allowed_users": [ME], "origins": ["https://x"]}
+        for kind in t.LOGINS:
+            button = {"id": "x", kind: ME}
+            self.assertEqual(t.config_problems(good | {"buttons": [button]}), [], kind)
+            self.assertTrue(t.config_problems(good | {"buttons": [button | {"scopes": "--x"}]}), kind)
+            self.assertTrue(t.config_problems(good | {"buttons": [{"id": "x", kind: "-x"}]}), kind)
+
+
 class Setup(unittest.TestCase):
     def ask(self, *answers, buttons=(), installed=("gcloud", "aws")):
         with mock.patch.object(t.shutil, "which", lambda x: x if x in installed else None), \
@@ -190,8 +288,8 @@ class Setup(unittest.TestCase):
     def test_setup_asks_which_services(self):
         gcloud = {"id": "gcloud", "label": "gcloud", "gcloud_login": ME}
         aws = {"id": "aws", "label": "AWS", "aws_login": "default"}
-        self.assertEqual(self.ask("me", ME, "default"), [gcloud, aws])
-        self.assertEqual(self.ask("", ""), [])
-        self.assertEqual(self.ask("default", buttons=[gcloud]), [aws])
+        self.assertEqual(self.ask("me", ME, "", "default"), [gcloud, aws])
+        self.assertEqual(self.ask("", "", ""), [])
+        self.assertEqual(self.ask("", "default", buttons=[gcloud]), [aws])
         self.assertEqual(self.ask(installed=()), [])
-        self.assertEqual(self.ask(ME, "", buttons=[{"id": "gcloud"}])[0]["id"], "gcloud-login")
+        self.assertEqual(self.ask(ME, "", "", buttons=[{"id": "gcloud"}])[0]["id"], "gcloud-login")

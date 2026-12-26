@@ -105,7 +105,7 @@ footer{background:var(--deep);color:#d9eef0;padding:44px max(5vw,16px)}footer .i
 <tr><th scope="row">in the Claude app</th><td class="y">Works</td><td class="n">No window, and not in <code>/resume</code></td></tr>
 <tr class="us"><th scope="row">with Tap2Term</th><td class="y">Works</td><td class="y">Already open in your terminal</td></tr>
 </tbody></table>
-<div class="who"><p><b>And there is more on the same page.</b> Start in your favourite folders with one tap, <a href="#restart">restart your dev servers</a> and <a href="#gcloud">log in to gcloud</a>, all from the phone.</p><p><a href="https://github.com/anthropics/claude-code/issues/94369">The missing half is reported to Anthropic, still open.</a> If Claude learns it one day, t2t is still worth having for its extra features. If you never go back to the terminal and need no buttons, the Claude app is enough.</p></div>
+<div class="who"><p><b>And there is more on the same page.</b> Start in your favourite folders with one tap, <a href="#restart">restart your dev servers</a> and <a href="#gcloud">renew logins</a> such as gcloud, GitHub or AWS, all from the phone.</p><p><a href="https://github.com/anthropics/claude-code/issues/94369">The missing half is reported to Anthropic, still open.</a> If Claude learns it one day, t2t is still worth having for its extra features. If you never go back to the terminal and need no buttons, the Claude app is enough.</p></div>
 </div></section>
 
 <section class="band sea" id="restart"><div class="in restart">
@@ -131,7 +131,8 @@ fastapi-api
 <p class="lead" style="margin-top:18px"><b>Do it from the phone.</b></p>
 <p class="lead" style="margin-top:18px"><code>gcloud auth login</code> normally needs you at the terminal. With this button you sign in on Google’s page, copy the code it shows and paste it into Tap2Term. Your computer is logged in, and Claude can carry on.</p>
 <p class="lead" style="margin-top:18px">You set the Google account once. No other account is accepted.</p>
-<a class="btn" href="https://github.com/monkeytower-internet-agency/tap2term#gcloud-login">How to add the button</a></div>
+<p class="lead" style="margin-top:18px">The same works for Claude Code, GitHub, AWS, Expo and Stripe. A bar on the page shows which login has run out.</p>
+<a class="btn" href="https://github.com/monkeytower-internet-agency/tap2term#login-buttons">How to add the buttons</a></div>
 <div class="card" role="img" aria-label="The login card on the phone: open the Google page, paste the code, logged in"><b>gcloud auth login</b><p>Sign in on the Google page, copy the code it shows, then come back here.</p><span>Open the Google page</span><div class="code2"><span>4/0AbCd…</span><span>Paste</span></div><span class="done">✓ Logged in as you</span></div>
 </div></section>
 
@@ -154,7 +155,7 @@ claude "Set up Tap2Term for me, following INSTALL.md"</pre><button id="copy">Cop
 <div class="rules">
 <div><h3>Private network only</h3><p>The page lives in your own Tailscale network, not on the internet. Never publish it with Tailscale Funnel.</p></div>
 <div><h3>Only people you name</h3><p>Tailscale confirms who is asking. Everyone who is not on your list is refused.</p></div>
-<div><h3>The page sends no commands</h3><p>It can choose a folder, press a button you set up and hand over the code of a gcloud login. Everything else happens in the Claude app, under your own Claude account.</p></div>
+<div><h3>The page sends no commands</h3><p>It can choose a folder, press a button you set up and hand over the code of a login. Everything else happens in the Claude app, under your own Claude account.</p></div>
 <div><h3>You set the permissions</h3><p>Sessions follow your Claude Code settings. “Never ask” is possible, and only sensible on a computer you can afford to lose.</p></div>
 <div><h3>Not for shared computers</h3><p>Other accounts on the same computer could pretend to be you. Use it only where you trust everyone who can log in.</p></div>
 <div><h3>At your own risk</h3><p>Free software under the MIT licence, without any warranty. You are responsible for what your sessions and buttons do.</p></div>
