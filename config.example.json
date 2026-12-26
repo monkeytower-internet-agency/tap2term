@@ -1,6 +1,7 @@
 {
   "terminal": "herdr-space",
   "permissions": "settings",
+  "updates": true,
   "start_dir": "~/Projects",
   "favorites": [
     {

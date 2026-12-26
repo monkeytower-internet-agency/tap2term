@@ -48,7 +48,7 @@ class Server(unittest.TestCase):
         self.ran = self.root / "ran"
         cfg = t.DEFAULTS | {
             "root": str(self.root), "start_dir": str(self.root / "code"), "claude": sys.executable,
-            "allowed_users": [ME], "origins": [ORIGIN],
+            "allowed_users": [ME], "origins": [ORIGIN], "updates": False,
             "favorites": [{"label": "App", "path": str(self.root / "code/app")}, {"label": "Gone", "path": "/nope"}],
             "buttons": [{"id": "api", "label": "Restart API", "command": [sys.executable, "-c", f"open({str(self.ran)!r}, 'w')"]}]}
         self.term = FakeTerminal()

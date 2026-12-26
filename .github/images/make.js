@@ -5,7 +5,7 @@ const root = path.join(__dirname, '../..'), type = f => ({html: 'text/html', png
 const login = (id, label, who, up = true) => ({id, label, up, cooldown: 0, login: who, site: label, can: [], accounts: [{id: who, name: who, active: true}], link: null});
 const server = (id, label, up) => ({id, label: 'Restart ' + label, up, cooldown: 0});
 const answers = {
-  status: {user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
+  status: {version: '1.0', update: null, user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
     buttons: [server('vite', 'Vite · shop', true), server('api', 'FastAPI · api', false), login('claude', 'Claude', 'you@example.com'), login('github', 'GitHub', 'octocat'),
       login('gcloud', 'gcloud', 'you@example.com', false), login('aws', 'AWS', 'you'), login('expo', 'Expo', 'octocat'), login('stripe', 'Stripe', 'Shop (test)')]},
   dirs: {path: 'Projects/shop', parent: 'Projects', dirs: ['assets', 'docs', 'functions', 'site', 'tests']},
