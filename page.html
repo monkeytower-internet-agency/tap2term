@@ -49,6 +49,8 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 .thumb{width:44px;height:44px;flex:none;border-radius:6px;object-fit:cover;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted);overflow:hidden}
 #fbig{display:block;max-width:100%;max-height:50dvh;margin:0 auto 10px;border-radius:8px}#files a.open{display:block;text-align:center;padding:11px;border-radius:10px;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none}
 #row button{font-size:15px}@media(max-width:360px){#row{gap:5px}#row button{font-size:13px;padding:11px 2px}}
+#foot{display:flex;align-items:center;justify-content:center;gap:14px;flex:none;margin:6px 0 0;font-size:14px}#foot a{color:var(--accent);padding:6px 4px}#newer{width:auto;min-height:36px;padding:4px 12px}
+#update h2{font-size:17px;margin:0 0 4px}#update p{margin:0 0 10px;color:var(--muted);font-size:14px}#update a.open{display:block;text-align:center;padding:11px;margin-bottom:8px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
 .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
 </style></head><body>
 <h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
@@ -58,6 +60,7 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto;padding:11px">Create</button></div>
 <button id="go" disabled>Start here</button><div class="msg" id="msg" role="status"></div></div>
 <button id="bar" hidden aria-haspopup="dialog"><span id="dots" aria-hidden="true"></span><b id="sum"></b><span aria-hidden="true">▲</span></button>
+<p id="foot"><a id="help" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">Help and what’s new</a><button id="newer" class="ghost" hidden></button></p>
 <dialog id="sheet" aria-label="Services"><button id="grip" aria-label="Close"></button>
 <div id="login" hidden><div id="lform"><h2 id="ltitle"></h2><p id="lhow"></p><div id="ldevice" hidden></div>
 <div class="two" id="lcopyrow" hidden><button class="ghost" id="lcopy">Copy the code</button></div><a class="open" id="lopen" target="_blank" hidden></a>
@@ -80,6 +83,9 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <h3>To the phone</h3><div id="fhere"></div></div>
 <div id="fone" hidden><h2 id="fname"></h2><img id="fbig" alt=""><a class="open" id="fget">Save to the phone</a><div class="two"><button class="ghost" id="fshare">Share</button><button class="ghost" id="fback">Back</button></div></div>
 <button class="ghost" id="fclose" style="margin-top:8px">Close</button></div>
+<div id="update" hidden><h2 id="utitle"></h2><p>Installs the signed release from GitHub on the computer and restarts t2t. Running sessions carry on.</p>
+<a class="open" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">What’s new</a><button id="ugo">Update now</button><div class="msg" id="umsg" role="status"></div>
+<div class="two"><button class="ghost" id="uclose">Close</button></div></div>
 <div id="account" hidden></div><div id="services"></div></dialog>
 <script>
 const $ = id => document.getElementById(id), notes = {};
@@ -349,7 +355,26 @@ $('fsave').onclick = async () => {
 const short = b => b.label.replace(/^Restart /, ''), group = b => b.login ? 'Log in' : /^Restart /.test(b.label) ? 'Restart' : 'Run';
 const dotOf = b => { const d = el('span'); d.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); d.hidden = b.up === null && !b.login; return d; };
 $('bar').onclick = () => $('sheet').showModal();
-$('sheet').onclose = () => { closeAccount(); closeKeys(); closeFiles(); };
+// Updates: the button is there only when a newer release is out.
+let version = null, newer = null, updating = 0;
+const usay = (t, bad) => { $('umsg').textContent = t; $('umsg').className = 'msg' + (bad ? ' bad' : ''); };
+function release(d) {
+  if (version && d.version !== version && (updating || !$('sheet').open)) return location.reload();       // this page belongs to the old version
+  version = version || d.version; newer = d.update; $('newer').hidden = !newer; $('newer').textContent = 'Update to ' + newer;
+}
+$('newer').onclick = () => { closeAccount(); usay(''); $('utitle').textContent = 'Version ' + newer + ' is out, you have ' + version; $('update').hidden = false; $('sheet').showModal(); };
+$('uclose').onclick = () => $('sheet').close();
+$('ugo').onclick = async () => {
+  if (updating) return;
+  updating = Date.now(); $('ugo').disabled = true; usay('Updating… this takes a few seconds');
+  try {
+    await call('update', {version: newer}); usay('Restarting…');
+    while (Date.now() - updating < 40000) { await new Promise(r => setTimeout(r, 1500)); await refresh(); }
+    usay('t2t does not come back. Look at the computer.', true);
+  } catch (e) { usay(e.message, true); }
+  updating = 0; $('ugo').disabled = false;
+};
+$('sheet').onclose = () => { $('update').hidden = true; closeAccount(); closeKeys(); closeFiles(); };
 $('grip').onclick = () => $('sheet').close();
 $('sheet').onclick = e => { if (e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) $('sheet').close(); };
 let grab = null;      // swipe down closes
@@ -405,7 +430,7 @@ async function refresh() {
   if (document.hidden) return;
   try {
     const d = await call('status');
-    $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons);
+    $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons); release(d);
     if (d.buttons.some(b => b.checking)) again(1000);
     const open = d.buttons.find(b => b.link);       // the phone may have reloaded this page while the other one was open
     if (open && !login && !checking) showLogin(open, open);

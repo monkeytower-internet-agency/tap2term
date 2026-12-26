@@ -38,6 +38,12 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+VERSION = "1.0"        # .github/release.sh makes the release
+SITE = "https://t2t.olaf-klein.de"
+RELEASES = "https://api.github.com/repos/monkeytower-internet-agency/tap2term/releases/latest"
+SOURCE = "https://github.com/monkeytower-internet-agency/tap2term.git"
+# Only releases signed with this key are installed, so a stolen GitHub account is not enough to reach anybody's computer.
+RELEASE_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOfVslpKB2GCIY89ymWM8NyYPohMrzvKLQzshPxbO5Md"
 HERE = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("TAP2TERM_CONFIG", "~/.config/tap2term/config.json")).expanduser()
 TERMINALS = {
@@ -56,7 +62,7 @@ DEFAULTS = {
     "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [], "trust_folders": False,
     "root": "~", "start_dir": "~", "favorites": [], "buttons": [],
     "allowed_users": [], "origins": [], "auth": "serve", "trusted_proxies": [],
-    "bind": "127.0.0.1", "port": 5722,
+    "bind": "127.0.0.1", "port": 5722, "updates": True,
 }
 TRUST = re.compile(r"trust (?:this|the files in this) folder\?", re.I)
 LINK = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
@@ -197,8 +203,7 @@ def config_problems(given: object) -> list[str]:
     for key, choices in (("terminal", TERMINALS), ("permissions", PERMISSIONS), ("auth", ("serve", "proxy"))):
         if cfg[key] not in tuple(choices):
             out.append(f"{key} must be one of: {', '.join(choices)}")
-    if not isinstance(cfg["trust_folders"], bool):
-        out.append("trust_folders must be true or false")
+    out += [f"{key} must be true or false" for key in ("trust_folders", "updates") if not isinstance(cfg[key], bool)]
     if not cfg["allowed_users"]:
         out.append("allowed_users is empty: nobody could use the page")
     if not cfg["origins"]:
@@ -1175,6 +1180,126 @@ def open_link(link: object):
     raise Problem("that link goes round in circles")
 
 
+# --- updates --------------------------------------------------------------------------------
+
+def version_number(text: object) -> tuple[int, ...] | None:
+    return tuple(int(x) for x in text.split(".")) if isinstance(text, str) and re.fullmatch(r"\d{1,4}(\.\d{1,4}){1,2}", text) else None
+
+
+def git(*args: str, timeout: float = 20) -> str:
+    # hooks are switched off: an update runs nothing but git itself
+    return run(["git", "-c", "core.hooksPath=/dev/null", "-C", str(HERE), *args], timeout)
+
+
+class Updates:
+    """Asks GitHub once a day, while somebody has the page open, for the newest release; installs it when told to."""
+
+    def __init__(self, on: bool, memory: Path | None = None):
+        self.on, self.busy = on, threading.Lock()
+        self.memory = memory or Path("~/.local/state/tap2term/update.json").expanduser()
+        self.next, self.newest = 0.0, None
+        try:
+            known = json.loads(self.memory.read_text(encoding="utf-8"))
+            self.next, self.newest = min(float(known["next"]), time.time() + 86400), known["newest"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def available(self) -> str | None:
+        """The newer version, if there is one. Never waits for GitHub."""
+        if not self.on:
+            return None
+        if time.time() >= self.next:
+            self.next = time.time() + 86400
+            threading.Thread(target=self.look, daemon=True).start()
+        found = version_number(self.newest)
+        return self.newest if found and found > version_number(VERSION) else None
+
+    def look(self) -> None:
+        try:
+            ask = urllib.request.Request(RELEASES, headers={"User-Agent": "tap2term", "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(ask, timeout=20) as r:
+                tag = json.loads(r.read(1 << 20))["tag_name"]
+            self.newest = tag[1:] if tag.startswith("v") and version_number(tag[1:]) else None
+        except urllib.error.HTTPError:
+            pass
+        except OSError:
+            self.next = time.time() + 3600              # this computer was offline
+        except (ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+            pass
+        try:
+            self.memory.parent.mkdir(parents=True, exist_ok=True)
+            self.memory.write_text(json.dumps({"next": self.next, "newest": self.newest}), encoding="utf-8")
+        except OSError:
+            pass
+
+    def install(self, version: object) -> None:
+        """Bring this folder to the release, or change nothing. The new version runs after a restart."""
+        if not self.on or version != self.available() or version is None:
+            raise Problem("there is no such update")
+        if not self.busy.acquire(blocking=False):
+            raise Problem("the update is already running")
+        try:
+            by_hand = "Update it at the computer"
+            try:
+                own = Path(git("rev-parse", "--show-toplevel").strip()).resolve() == HERE
+            except Problem:
+                own = False
+            if not own:
+                raise Problem(f"t2t was not installed with git clone. {by_hand}")
+            if git("status", "--porcelain", "--untracked-files=no").strip():
+                raise Problem(f"somebody changed t2t's own files on this computer. {by_hand}")
+            if git("rev-parse", "--abbrev-ref", "HEAD").strip() not in ("main", "HEAD"):
+                raise Problem(f"t2t's folder is on a branch of its own. {by_hand}")
+            try:
+                git("fetch", "--quiet", "--no-tags", SOURCE, f"refs/tags/v{version}", timeout=90)
+            except Problem:
+                raise Problem("the update cannot be fetched from GitHub right now") from None
+            commit, before = signed_commit(git("rev-parse", "FETCH_HEAD").strip(), version), git("rev-parse", "HEAD").strip()
+            if git("merge-base", before, commit).strip() == commit:
+                return                                  # the files are there already, only the restart was missing
+            try:
+                git("merge", "--quiet", "--ff-only", commit)
+            except Problem:
+                raise Problem(f"t2t's folder has commits or files of its own. {by_hand}") from None
+            try:
+                run([sys.executable, "-I", str(HERE / "tap2term.py"), "check"])
+            except Problem as e:
+                git("reset", "--quiet", "--keep", before)
+                raise Problem(f"the new version does not run here, the old one is back: {e}") from None
+        finally:
+            self.busy.release()
+
+
+def signed_commit(tag: str, version: str) -> str:
+    """The commit a release's tag points to, once its signature and its own version number are right."""
+    try:
+        text = git("cat-file", "tag", tag)
+    except Problem:
+        text = ""
+    at = text.find("-----BEGIN SSH SIGNATURE-----")
+    head = re.match(r"object ([0-9a-f]{40,64})\ntype commit\ntag v([\d.]+)\n", text)
+    good = False
+    if at > 0 and head and head[2] == version:          # an old release under a new name does not pass
+        with tempfile.TemporaryDirectory() as d:
+            signers, signature = Path(d, "signers"), Path(d, "signature")
+            signers.write_text(f"tap2term {RELEASE_KEY}\n", encoding="utf-8")
+            signature.write_text(text[at:], encoding="utf-8")
+            try:
+                good = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", "tap2term", "-n", "git", "-s", str(signature)],
+                                      input=text[:at].encode(), capture_output=True, timeout=20).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                raise Problem("the signature of the update cannot be checked: ssh-keygen is missing") from None
+    if not good:
+        raise Problem("this update is not signed by the maker of t2t. Nothing was installed")
+    return head[1]
+
+
+def restart_self() -> None:
+    """The same process goes on with the new files, so it does not matter who started it."""
+    sys.stdout.flush()
+    os.execv(sys.executable, [sys.executable, "-I", str(HERE / "tap2term.py"), "serve"])
+
+
 # --- logins ---------------------------------------------------------------------------------
 
 def login_kind(button: dict) -> str | None:
@@ -1373,6 +1498,7 @@ class App:
         self.cfg, self.terminal = cfg, terminal or terminal_for(cfg)
         self.folders, self.titles = Folders(cfg["root"]), Titles(self.terminal)
         self.keys, self.files = Keys(self.folders), Files(self.folders)
+        self.updates = Updates(cfg["updates"])
         self.buttons = {b["id"]: b for b in cfg["buttons"]}
         self.last, self.lock, self.whois_cache = {}, threading.Lock(), {}
         self.logins, self.login_lock = {}, threading.Lock()
@@ -1410,7 +1536,7 @@ class App:
             p = self.folders.get(os.path.relpath(Path(path).expanduser().resolve(), self.folders.root))
             return None if p is None else self.folders.rel(p)
         favorites = [{"label": f.get("label") or Path(f["path"]).name, "path": rel(f["path"])} for f in self.cfg["favorites"]]
-        return {"user": user, "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
+        return {"user": user, "version": VERSION, "update": self.updates.available(), "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
                 "favorites": [f for f in favorites if f["path"] is not None],
                 "buttons": [{"id": b["id"], "label": b.get("label") or b["id"], "up": is_up(b),
                              "cooldown": self.cooldown(b["id"], BUTTON_COOLDOWN_S),
@@ -1499,6 +1625,13 @@ class App:
             way = way if way in ("other", "manage") and way in LOGINS[kind] else "login"
             login = self.logins[key] = Login(button, self.checks[key].start, way)
             return 201, login.link()
+
+    def update(self, version: object) -> tuple[int, dict]:
+        with self.login_lock:
+            if any(x.waiting() for x in self.logins.values()):
+                return 409, {"error": "a login is still open. Finish or cancel it first"}
+        self.updates.install(version)
+        return 200, {"ok": True}
 
     def press(self, key: str) -> tuple[int, dict]:
         button = self.buttons.get(key)
@@ -1652,6 +1785,8 @@ def handler(app: App):
                     code, body = app.keys.save(data.get("path"), data.get("file"), data.get("name"), data.get("value"), data.get("yes"))
                 elif self.path == "/fetch":
                     code, body = app.files.fetch(data.get("path"), data.get("link"), data.get("name"), data.get("replace") is True)
+                elif self.path == "/update":
+                    code, body = app.update(data.get("version"))
                 elif self.path.startswith("/button/"):
                     code, body = app.press(self.path.removeprefix("/button/"))
                 elif self.path.startswith("/login/"):
@@ -1662,7 +1797,12 @@ def handler(app: App):
             except Problem as e:
                 code, body = 500, {"error": str(e)}
             print(f"{user} {self.path} {data.get('path', '')!r}: {code} {body.get('error', '')}", flush=True)
-            return self.reply(code, body)
+            self.reply(code, body)
+            if self.path == "/update" and code == 200:
+                self.wfile.flush()
+                self.connection.shutdown(socket.SHUT_WR)
+                time.sleep(0.5)                         # the answer has to reach the phone first
+                restart_self()
     return Handler
 
 
@@ -1850,7 +1990,9 @@ def uninstall() -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(prog="tap2term", description="Start Claude Code sessions in your terminal from your phone.")
+    p = argparse.ArgumentParser(prog="tap2term", description="Start Claude Code sessions in your terminal from your phone.",
+                                epilog=f"Instructions and what is new: {SITE}")
+    p.add_argument("--version", action="version", version=f"tap2term {VERSION}")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("setup", help="write the config and install the service")
     s.add_argument("--terminal", choices=TERMINALS)

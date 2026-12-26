@@ -31,4 +31,5 @@ Change nothing outside the steps below, and never use `tailscale funnel`.
 7. **Test** with `python3 tap2term.py start <a folder>`: it must print a claude.ai link. Tell the user
    which session you opened, and close it if they do not want it.
 8. **Finish** by giving the user the page's address on a line of its own, and tell them to open it on the phone
-   and choose "Add to home screen".
+   and choose "Add to home screen". Mention that t2t asks GitHub once a day for a new version, that nothing is installed
+   without a tap, and that `"updates": false` in the config switches it off.

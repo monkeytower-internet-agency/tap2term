@@ -78,6 +78,7 @@ choose "Add to home screen": the icon is called **t2t**.
 | `claude_args` | extra words for the `claude` command, for example `["--model", "opus"]` |
 | `allowed_users` | Tailscale logins that may use the page |
 | `origins` | the page's address |
+| `updates` | `false`: never ask GitHub for a new version, and no update button (default: `true`) |
 
 `python3 tap2term.py check` tells you what is wrong with a config.
 
@@ -177,6 +178,19 @@ You need a picture from the project on the phone, or a photo from the phone in t
   `*.tfvars` and the like) or start with a private key. A password in a file with a harmless name is not recognised.
 - **Links** work only for addresses on the internet, not for your own network or tailnet, and for files that need no login.
 
+## Updates
+
+At the bottom of the page, **Help and what's new** opens the [website](https://t2t.olaf-klein.de/#new). When a newer version is out, a button
+appears next to it, for example **Update to 1.1**. It gets the release from GitHub, tries it, and restarts t2t. Your sessions carry on.
+
+- **Signed:** a release is only installed when it carries the signature of the maker's key, which your copy already knows. A stolen GitHub
+  account is not enough. It needs `git` and `ssh-keygen` on the computer.
+- **Your own changes are safe:** if you changed t2t's files or installed it without `git clone`, nothing is touched, and t2t tells you to update at
+  the computer: `git pull`, then `python3 tap2term.py check`, then restart the service. If a new version does not run, the old one comes back.
+- **What GitHub learns:** while you use the page, your computer asks GitHub once a day for the newest release. GitHub sees its internet
+  address, as with any visit; nothing about you or your version is sent. `"updates": false` in the config switches it off.
+- Versions from before 1.0 have no button: update them once at the computer.
+
 ## Security
 
 This page starts an agent that can run commands on your computer. Treat it like SSH access.
@@ -186,7 +200,7 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, write a value into a `.env` file, and read and save files in your project folders, nothing else. It cannot send a command or a prompt.
+- The phone can choose a folder, press a button and send the code of a login, switch or log out an account, write a value into a `.env` file, read and save files in your project folders, and install a signed [update](#updates) of t2t, nothing else. It cannot send a command or a prompt.
   But a file you save can be a script or a project's settings, so whoever may use the page can change what your projects do.
   Commands come only from your config file. Names that make programs run other code, such as `NODE_OPTIONS` or `PATH`, are refused.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
