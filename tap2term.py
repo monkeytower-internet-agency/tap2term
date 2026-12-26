@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.1"        # .github/release.sh makes the release
+VERSION = "1.2"        # .github/release.sh makes the release
 SITE = "https://t2t.olaf-klein.de"
 RELEASES = "https://api.github.com/repos/monkeytower-internet-agency/tap2term/releases/latest"
 SOURCE = "https://github.com/monkeytower-internet-agency/tap2term.git"
@@ -63,7 +63,7 @@ MODELS = {"F": "fable", "O": "opus", "S": "sonnet", "H": "haiku"}
 EFFORTS = {"l": "low", "m": "medium", "h": "high", "x": "xhigh", "u": "max"}
 MODEL = re.compile(r"[FOSH][lmhxu]?")
 DEFAULTS = {
-    "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [], "models": ["Oh", "Om", "Sx", "Fh"], "trust_folders": False,
+    "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [], "trust_folders": False,
     "root": "~", "start_dir": "~", "favorites": [], "buttons": [],
     "allowed_users": [], "origins": [], "auth": "serve", "trusted_proxies": [],
     "bind": "127.0.0.1", "port": 5722, "updates": True,
@@ -204,13 +204,11 @@ def config_problems(given: object) -> list[str]:
     if not isinstance(given, dict):
         return ["the config must be a JSON object"]
     cfg, out = DEFAULTS | given, []
-    out += [f"unknown setting: {k}" for k in given if k not in DEFAULTS]
+    out += [f"unknown setting: {k}" for k in given if k not in DEFAULTS and k != "models"]      # models: only in 1.1
     for key, choices in (("terminal", TERMINALS), ("permissions", PERMISSIONS), ("auth", ("serve", "proxy"))):
         if cfg[key] not in tuple(choices):
             out.append(f"{key} must be one of: {', '.join(choices)}")
     out += [f"{key} must be true or false" for key in ("trust_folders", "updates") if not isinstance(cfg[key], bool)]
-    if not isinstance(cfg["models"], list) or not all(isinstance(m, str) and MODEL.fullmatch(m) for m in cfg["models"]):
-        out.append('models must be a list such as ["Oh", "Sx"]: F, O, S or H for Fable, Opus, Sonnet, Haiku, then l, m, h, x or u for the effort')
     if not cfg["allowed_users"]:
         out.append("allowed_users is empty: nobody could use the page")
     if not cfg["origins"]:
@@ -1568,7 +1566,7 @@ class App:
             return None if p is None else self.folders.rel(p)
         favorites = [{"label": f.get("label") or Path(f["path"]).name, "path": rel(f["path"])} for f in self.cfg["favorites"]]
         return {"user": user, "version": VERSION, "update": self.updates.available(), "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
-                "favorites": [f for f in favorites if f["path"] is not None], "models": self.cfg["models"],
+                "favorites": [f for f in favorites if f["path"] is not None],
                 "buttons": [{"id": b["id"], "label": b.get("label") or b["id"], "up": is_up(b),
                              "cooldown": self.cooldown(b["id"], BUTTON_COOLDOWN_S),
                              **self.login_state(b)} for b in self.cfg["buttons"]]}

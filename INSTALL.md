@@ -10,7 +10,6 @@ Change nothing outside the steps below, and never use `tailscale funnel`.
      tmux), tmux window. Offer only what is installed.
    - When may Claude act without asking? `settings` (recommended), `manual`, `auto`, `bypassPermissions`. Say plainly
      that the last one lets a session started from a phone do anything without a question.
-   - Which models do they use most, with which effort? Up to four become favourites (`models` in the config, README.md, "Model and first prompt").
    - Which project folders should get a button of their own? Suggest the ones with recent commits.
    - Which services do they want to log in to from the phone? Offer those from README.md, "Login buttons", whose
      command is installed, and ask for the value each needs. Ask too which other command-line logins expire on them; there is no button for those yet, so
@@ -23,7 +22,7 @@ Change nothing outside the steps below, and never use `tailscale funnel`.
    Suggest at most five, each with its label and its exact command. Prefer a service manager's command over a server started by
    hand. If a start command contains a password or token, do not suggest it; say why. Leave out system services, databases, and
    anything that deletes, deploys or costs money. **Add only the buttons the user approves.** Commands run without `sudo`.
-5. **Write** the approved favorites, models, buttons and login buttons (README.md, "Login buttons") into the config file setup printed (normally `~/.config/tap2term/config.json`).
+5. **Write** the approved favorites, buttons and login buttons (README.md, "Login buttons") into the config file setup printed (normally `~/.config/tap2term/config.json`).
    A favorite is `{"label": "My app", "path": "~/Projects/my-app"}`; for a detected button copy its `button` object. Then run
    `python3 tap2term.py check`, then run setup again with the same options to restart the service.
 6. **Publish** in the tailnet: show the `tailscale serve` command that setup printed and run it once the user agrees.
