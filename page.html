@@ -17,7 +17,11 @@ h1{font-size:20px;margin:4px 0 2px}.sub{margin:0 0 10px;color:var(--muted);font-
 button,input,textarea,select{font:inherit;min-height:46px;border-radius:10px}
 button{width:100%;font-weight:600;padding:11px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
-#favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}#favs button{padding:8px}.two{display:flex;gap:8px;margin:8px 0}.two button{padding:11px 4px;white-space:nowrap}
+#favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}#favs button{padding:8px}.split{display:flex;min-width:0}.split .main{flex:1;min-width:0;width:auto;border-radius:10px 0 0 10px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}.split .more{flex:none;width:46px;padding:0;border-radius:0 10px 10px 0;border-left:1px solid color-mix(in srgb,var(--on) 35%,transparent)}
+.code{display:inline-block;margin-left:7px;padding:0 6px;border-radius:6px;background:var(--on);color:var(--accent);font-size:14px;line-height:1.5}
+#with h2{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}#with h3{font-size:14px;color:var(--muted);margin:12px 0 6px}#with p{margin:0 0 8px;color:var(--muted);font-size:14px}.picks{display:flex;flex-wrap:wrap;gap:6px}.picks button{width:auto;flex:1 0 auto;min-height:44px;padding:6px 12px;font-weight:400;font-size:15px;color:var(--fg)}.picks button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+#wprompt{display:block;width:100%;height:104px;resize:vertical}
+.two{display:flex;gap:8px;margin:8px 0}.two button{padding:11px 4px;white-space:nowrap}
 input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 .list{border:1px solid var(--line);border-radius:10px;flex:1 1 0;height:0;min-height:96px;overflow:auto}
 .list button{background:transparent;color:var(--fg);font-weight:400;text-align:left;border-radius:0;border-bottom:1px solid var(--line)}
@@ -58,7 +62,7 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
 <div class="two" id="row"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ Folder</button><button class="ghost" id="key" disabled>+ Key</button><button class="ghost" id="fopen" disabled>Files</button></div>
 <div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto;padding:11px">Create</button></div>
-<button id="go" disabled>Start here</button><div class="msg" id="msg" role="status"></div></div>
+<div class="split" id="gobox"></div><div class="msg" id="msg" role="status"></div></div>
 <button id="bar" hidden aria-haspopup="dialog"><span id="dots" aria-hidden="true"></span><b id="sum"></b><span aria-hidden="true">▲</span></button>
 <p id="foot"><a id="help" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">Help and what’s new</a><button id="newer" class="ghost" hidden></button></p>
 <dialog id="sheet" aria-label="Services"><button id="grip" aria-label="Close"></button>
@@ -83,6 +87,11 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 <h3>To the phone</h3><div id="fhere"></div></div>
 <div id="fone" hidden><h2 id="fname"></h2><img id="fbig" alt=""><a class="open" id="fget">Save to the phone</a><div class="two"><button class="ghost" id="fshare">Share</button><button class="ghost" id="fback">Back</button></div></div>
 <button class="ghost" id="fclose" style="margin-top:8px">Close</button></div>
+<div id="with" hidden><h2 id="wtitle"></h2>
+<h3>Model</h3><div class="picks" id="wfavs"></div><div id="wcustom" hidden><h3>Custom</h3><div class="picks" id="wmodel" role="group" aria-label="Model"></div><div class="picks" id="weffort" role="group" aria-label="Effort" style="margin-top:6px"></div></div>
+<h3>First prompt</h3><textarea id="wprompt" aria-label="First prompt" placeholder="empty: Claude waits for you"></textarea>
+<div class="two"><button class="ghost" id="wpaste">Paste</button><button class="ghost" id="wclear">Clear</button></div>
+<button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div><div class="two"><button class="ghost" id="wclose">Close</button></div></div>
 <div id="update" hidden><h2 id="utitle"></h2><p>Installs the signed release from GitHub on the computer and restarts t2t. Running sessions carry on.</p>
 <a class="open" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">What’s new</a><button id="ugo">Update now</button><div class="msg" id="umsg" role="status"></div>
 <div class="two"><button class="ghost" id="uclose">Close</button></div></div>
@@ -107,20 +116,73 @@ async function browse(path) {
   parts.forEach((x, i) => crumb.append(' / ', link(x, parts.slice(0, i + 1).join('/'))));
   list.replaceChildren(...cur.dirs.map(n => el('button', n, () => browse((cur.path ? cur.path + '/' : '') + n))));
   if (!cur.dirs.length) list.append(el('p', 'No folders in here'));
-  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('go').disabled = busy; $('key').disabled = $('fopen').disabled = false;
-  $('go').textContent = 'Start in ' + (parts.at(-1) || 'home folder');
+  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('key').disabled = $('fopen').disabled = false;
+  drawStarts();
 }
-async function start(path, trust) {
+// Start buttons: a tap starts, the arrow or a long press opens the choice of model and prompt. The model stays with the folder, on this phone.
+const MODELS = {F: 'Fable', O: 'Opus', S: 'Sonnet', H: 'Haiku'}, EFFORTS = {l: 'low', m: 'medium', h: 'high', x: 'extra high', u: 'max'};
+let picked = {}, favorites = [], models = [], target = null, custom = false;
+try { picked = JSON.parse(localStorage.getItem('models')) || {}; } catch (e) {}
+const modelOf = path => /^[FOSH][lmhxu]?$/.test(picked[path]) ? picked[path] : '';
+const modelName = m => m ? MODELS[m[0]] + (m[1] ? ' ' + EFFORTS[m[1]] : '') : 'Default';
+function pick(path, m) {
+  if (m) picked[path] = m; else delete picked[path];
+  try { localStorage.setItem('models', JSON.stringify(picked)); } catch (e) {}
+  drawStarts(); drawWith();
+}
+function starter(box, label, path) {
+  const m = modelOf(path), b = el('button', 'Start in ' + label), more = el('button', '▾', () => openWith(label, path));
+  let timer = null, held = false;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  b.className = 'main'; b.disabled = busy; more.className = 'more'; more.disabled = busy; more.setAttribute('aria-label', 'Model and prompt for ' + label);
+  if (m) { const c = el('span', m); c.className = 'code'; c.setAttribute('aria-label', 'with ' + modelName(m)); b.append(c); }
+  b.onpointerdown = e => { held = false; stop(); if (e.button) return; const x = e.clientX, y = e.clientY;
+    timer = setTimeout(() => { held = true; stop(); openWith(label, path); }, 500);
+    b.onpointermove = v => { if (Math.hypot(v.clientX - x, v.clientY - y) > 10) stop(); }; };
+  b.onpointerup = b.onpointercancel = b.onpointerleave = stop;
+  b.oncontextmenu = e => e.preventDefault();
+  b.onclick = () => { if (held) held = false; else start(path); };
+  box.className = 'split'; box.replaceChildren(b, more); return box;
+}
+function drawStarts() {
+  $('favs').replaceChildren(...favorites.map(f => starter(el('div'), f.label, f.path)));
+  if (cur) starter($('gobox'), cur.path.split('/').at(-1) || 'home folder', cur.path);
+}
+function openWith(label, path) {
+  target = {label, path}; custom = !!modelOf(path) && !models.includes(modelOf(path)); closeAccount();
+  $('wmsg').textContent = ''; $('with').hidden = false; drawWith(); if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0;
+}
+function drawWith() {
+  if (!target) return;
+  const m = modelOf(target.path), chip = (text, on, f) => { const b = el('button', text, f); b.className = 'ghost'; b.setAttribute('aria-pressed', on); return b; };
+  $('wtitle').textContent = 'Start in ' + target.label;
+  $('wfavs').replaceChildren(chip('Default', !m && !custom, () => { custom = false; pick(target.path, ''); }),
+    ...models.map(x => chip(modelName(x), x === m && !custom, () => { custom = false; pick(target.path, x); })), chip('Custom', custom, () => { custom = true; drawWith(); }));
+  $('wcustom').hidden = !custom;
+  $('wmodel').replaceChildren(...Object.keys(MODELS).map(k => chip(MODELS[k], m[0] === k, () => pick(target.path, k + (m[1] || '')))));
+  $('weffort').replaceChildren(chip('Default effort', !!m && !m[1], () => pick(target.path, (m[0] || 'O'))), ...Object.keys(EFFORTS).map(k => chip(EFFORTS[k], m[1] === k, () => pick(target.path, (m[0] || 'O') + k))));
+  $('wgo').textContent = 'Start' + (m ? ' with ' + modelName(m) : '') + ($('wprompt').value.trim() ? ' and this prompt' : '');
+}
+$('wprompt').oninput = drawWith;
+$('wclear').onclick = () => { $('wprompt').value = ''; drawWith(); };
+$('wpaste').onclick = async () => {
+  let t; try { t = await navigator.clipboard.readText(); } catch (e) { $('wmsg').textContent = 'Hold the field and choose Paste'; return; }
+  const f = $('wprompt'); $('wmsg').textContent = t.length + f.value.length > 30000 ? 'Too long: 30000 letters at most' : t ? '' : 'The clipboard is empty';
+  if (t && t.length + f.value.length <= 30000) f.value = f.value.trim() ? f.value.replace(/\s+$/, '') + '\n\n' + t : t;
+  drawWith();
+};
+$('wgo').onclick = () => { const p = target.path, prompt = $('wprompt').value; $('sheet').close(); start(p, false, prompt); };
+$('wclose').onclick = () => $('sheet').close();
+async function start(path, trust, prompt = '') {
   if (busy) return;
-  busy = true; $('go').disabled = true; $('favs').querySelectorAll('button').forEach(b => b.disabled = true);
+  busy = true; drawStarts();
   say('Starting… this takes about 10 seconds');
   try {
-    const s = await call('session', {path, trust}), a = el('a', 'Open ' + s.name);
-    a.href = s.url; say(''); $('msg').append(a); location.href = s.url;
-  } catch (e) { say(e.message, true); if (e.untrusted) { const b = el('button', 'Trust it and start', () => start(path, true)); b.style.marginTop = '8px'; $('msg').append(b); } }
-  busy = false; $('go').disabled = false; $('favs').querySelectorAll('button').forEach(b => b.disabled = false);
+    const s = await call('session', {path, trust, model: modelOf(path), prompt}), a = el('a', 'Open ' + s.name);
+    a.href = s.url; say(''); if (prompt) $('wprompt').value = ''; $('msg').append(a); location.href = s.url;
+  } catch (e) { say(e.message, true); if (e.untrusted) { const b = el('button', 'Trust it and start', () => start(path, true, prompt)); b.style.marginTop = '8px'; $('msg').append(b); } }
+  busy = false; drawStarts();
 }
-$('go').onclick = () => cur && start(cur.path);
 $('up').onclick = () => cur && cur.parent !== null && browse(cur.parent);
 $('mk').onclick = () => { $('mkrow').hidden = !$('mkrow').hidden; if (!$('mkrow').hidden) $('mkname').focus(); };
 $('mkgo').onclick = async () => {
@@ -374,9 +436,11 @@ $('ugo').onclick = async () => {
   } catch (e) { usay(e.message, true); }
   updating = 0; $('ugo').disabled = false;
 };
-$('sheet').onclose = () => { $('update').hidden = true; closeAccount(); closeKeys(); closeFiles(); };
+$('sheet').onclose = () => { $('update').hidden = $('with').hidden = true; target = null; closeAccount(); closeKeys(); closeFiles(); };
 $('grip').onclick = () => $('sheet').close();
-$('sheet').onclick = e => { if (e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) $('sheet').close(); };
+let pressed = false;    // the finger that opened the sheet with a long press must not close it when it lifts
+$('sheet').onpointerdown = () => { pressed = true; };
+$('sheet').onclick = e => { const own = pressed; pressed = false; if (own && e.target === $('sheet') && e.clientY < $('sheet').getBoundingClientRect().top) $('sheet').close(); };
 let grab = null;      // swipe down closes
 $('sheet').ontouchstart = e => { grab = $('sheet').scrollTop ? null : e.touches[0].clientY; };
 $('sheet').ontouchend = e => { if (grab !== null && e.changedTouches[0].clientY - grab > 70) $('sheet').close(); };
@@ -437,7 +501,7 @@ async function refresh() {
     const mine = login && !checking && d.buttons.find(b => b.id === login.id);
     if (mine && mine.waits && !mine.link) { if (mine.result === 'ok') loggedIn(mine.account); else { notes[mine.id] = mine.result || 'this login has ended, start again'; closeLogin(); refresh(); } }
     if (mine && mine.waits && mine.link) again(2000);
-    if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir);
+    if (first) { first = false; favorites = d.favorites; models = d.models; drawStarts(); browse(d.start_dir);
       let k = null; try { k = JSON.parse(sessionStorage.getItem('key')); } catch (e) {}
       if (k && !login) openKeys(k.path, k); }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }

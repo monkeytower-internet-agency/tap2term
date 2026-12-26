@@ -38,7 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.0"        # .github/release.sh makes the release
+VERSION = "1.1"        # .github/release.sh makes the release
 SITE = "https://t2t.olaf-klein.de"
 RELEASES = "https://api.github.com/repos/monkeytower-internet-agency/tap2term/releases/latest"
 SOURCE = "https://github.com/monkeytower-internet-agency/tap2term.git"
@@ -58,8 +58,12 @@ PERMISSIONS = {
     "auto": "auto mode",
     "bypassPermissions": "never ask (only on a computer you can afford to lose)",
 }
+# "Oh" is Opus with high effort, "O" is Opus with the effort from the settings.
+MODELS = {"F": "fable", "O": "opus", "S": "sonnet", "H": "haiku"}
+EFFORTS = {"l": "low", "m": "medium", "h": "high", "x": "xhigh", "u": "max"}
+MODEL = re.compile(r"[FOSH][lmhxu]?")
 DEFAULTS = {
-    "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [], "trust_folders": False,
+    "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [], "models": ["Oh", "Om", "Sx", "Fh"], "trust_folders": False,
     "root": "~", "start_dir": "~", "favorites": [], "buttons": [],
     "allowed_users": [], "origins": [], "auth": "serve", "trusted_proxies": [],
     "bind": "127.0.0.1", "port": 5722, "updates": True,
@@ -170,6 +174,7 @@ LOGINS = {
 LOGIN_LINK_S, LOGIN_CHECK_S, LOGIN_OPEN_S = 30, 60, 15 * 60
 LOGIN_FRESH_S, PAGE_AWAY_S = 5 * 60, 15      # the open page asks for the status every 5 s
 LINK_WAIT_S, START_COOLDOWN_S, BUTTON_COOLDOWN_S, MAX_BODY = 40, 5, 20, 10240
+MAX_PROMPT = 30000        # letters; Linux takes 128 KB in one word of a command
 
 
 class Problem(Exception):
@@ -204,6 +209,8 @@ def config_problems(given: object) -> list[str]:
         if cfg[key] not in tuple(choices):
             out.append(f"{key} must be one of: {', '.join(choices)}")
     out += [f"{key} must be true or false" for key in ("trust_folders", "updates") if not isinstance(cfg[key], bool)]
+    if not isinstance(cfg["models"], list) or not all(isinstance(m, str) and MODEL.fullmatch(m) for m in cfg["models"]):
+        out.append('models must be a list such as ["Oh", "Sx"]: F, O, S or H for Fable, Opus, Sonnet, Haiku, then l, m, h, x or u for the effort')
     if not cfg["allowed_users"]:
         out.append("allowed_users is empty: nobody could use the page")
     if not cfg["origins"]:
@@ -354,7 +361,7 @@ def terminal_for(cfg: dict):
 
 # --- sessions -------------------------------------------------------------------------------
 
-def claude_command(cfg: dict, name: str) -> str:
+def claude_command(cfg: dict, name: str, model: str = "", prompt: Path | None = None) -> str:
     binary = shutil.which(os.path.expanduser(cfg["claude"]))
     if not binary:
         raise Problem("claude is not on the service's PATH: set \"claude\" in the config to its full path")
@@ -362,7 +369,21 @@ def claude_command(cfg: dict, name: str) -> str:
     argv = [binary, *cfg["claude_args"], "--remote-control", name]
     if cfg["permissions"] != "settings":
         argv += ["--permission-mode", cfg["permissions"]]
+    if model:                               # after claude_args: the last one counts
+        argv += ["--model", MODELS[model[0]]] + (["--effort", EFFORTS[model[1]]] if model[1:] else [])
+    if prompt:                              # not on the command line: it may have many lines, and shells keep a history
+        argv = [sys.executable, "-I", str(HERE / "tap2term.py"), "with-prompt", str(prompt), *argv]
     return shlex.join(argv)
+
+
+def with_prompt(file: Path, argv: list[str]) -> None:
+    """Become Claude, with the prompt from the file. The file is gone before Claude starts."""
+    try:
+        text = file.read_text(encoding="utf-8")
+        file.unlink()
+    except OSError:
+        raise Problem("the prompt is gone, start the session again") from None
+    os.execv(argv[0], [*argv, "--", text])
 
 
 def trust_question(screen: str) -> tuple[str | None, str]:
@@ -375,17 +396,23 @@ def trust_question(screen: str) -> tuple[str | None, str]:
     return (chosen[-1] if end and chosen else ""), after
 
 
-def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False) -> dict:
+def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False, model: str = "", prompt: str = "") -> dict:
     """Start Claude in `folder`. `trust` answers yes when Claude asks whether to trust it."""
     terminal = terminal or terminal_for(cfg)
     name = f"{folder.name or 'home'} {time.strftime('%H:%M')}"
-    target = terminal.open(folder, name, claude_command(cfg, name))
+    note, target = None, None
     screen, deadline, answered = "", time.monotonic() + LINK_WAIT_S, False
     try:
+        if prompt:
+            fd, path = tempfile.mkstemp(prefix="tap2term-", suffix=".txt")      # readable by this user only
+            note = Path(path)
+            with open(fd, "w", encoding="utf-8") as f:
+                f.write(prompt)
+        target = terminal.open(folder, name, claude_command(cfg, name, model, note))
         while time.monotonic() < deadline:
             time.sleep(0.5)
             screen = terminal.screen(target)
-            links = LINK.findall(screen)
+            links = [x for x in LINK.findall(screen) if x not in prompt]        # Claude shows the prompt too
             if links:
                 return {"url": links[-1], "name": name, "target": target, "folder": str(folder)}
             chosen, after = trust_question(screen)
@@ -397,16 +424,20 @@ def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False) -
                     terminal.key(target, "Enter" if answered else "Down")
                 continue
             stuck = why_stuck(after)
-            if stuck:
+            if stuck and not why_stuck(prompt):
                 raise Problem(stuck)
         print("no link; the screen said:\n" + "\n".join(x for x in screen.splitlines() if x.strip())[-1500:], file=sys.stderr, flush=True)
         raise Problem("Claude started but showed no Remote Control link. Is Remote Control available on your plan? The log has its screen.")
     except Problem:
         try:
-            terminal.close(target)          # never leave a session nobody knows about
+            if target:
+                terminal.close(target)      # never leave a session nobody knows about
         except Problem:
             pass
         raise
+    finally:
+        if note:
+            note.unlink(missing_ok=True)
 
 
 def why_stuck(screen: str) -> str | None:
@@ -1537,20 +1568,30 @@ class App:
             return None if p is None else self.folders.rel(p)
         favorites = [{"label": f.get("label") or Path(f["path"]).name, "path": rel(f["path"])} for f in self.cfg["favorites"]]
         return {"user": user, "version": VERSION, "update": self.updates.available(), "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
-                "favorites": [f for f in favorites if f["path"] is not None],
+                "favorites": [f for f in favorites if f["path"] is not None], "models": self.cfg["models"],
                 "buttons": [{"id": b["id"], "label": b.get("label") or b["id"], "up": is_up(b),
                              "cooldown": self.cooldown(b["id"], BUTTON_COOLDOWN_S),
                              **self.login_state(b)} for b in self.cfg["buttons"]]}
 
-    def start(self, rel: object, trust: bool = False) -> tuple[int, dict]:
-        folder = self.folders.get(rel)
+    def start(self, rel: object, trust: bool = False, model: object = None, prompt: object = None) -> tuple[int, dict]:
+        folder, model, prompt = self.folders.get(rel), model or "", prompt or ""
         if folder is None:
             return 404, {"error": "no such folder"}
+        if not isinstance(model, str) or model and not MODEL.fullmatch(model):
+            return 400, {"error": "no such model"}
+        if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT:
+            return 400, {"error": f"the prompt is too long: {MAX_PROMPT} letters at most"}
+        # no control characters: a terminal could take them for keys
+        prompt = "".join(c for c in prompt.replace("\r\n", "\n").replace("\r", "\n") if c in "\n\t" or c.isprintable() or ord(c) > 159).strip()
+        try:
+            prompt.encode()
+        except UnicodeEncodeError:
+            return 400, {"error": "the prompt has broken letters in it"}
         wait = self.cooldown(":start", START_COOLDOWN_S, take=True)
         if wait:
             return 429, {"error": f"just started one, try again in {wait} s"}
         try:
-            made = start_session(self.cfg, folder, self.terminal, trust)
+            made = start_session(self.cfg, folder, self.terminal, trust, model, prompt)
         except Untrusted as e:
             with self.lock:
                 self.last.pop(":start", None)       # the answer may come at once
@@ -1771,14 +1812,15 @@ def handler(app: App):
                 return self.upload(user, url.query)
             try:
                 size = int(self.headers.get("Content-Length") or 0)
-                data = json.loads(self.rfile.read(size)) if 0 < size <= MAX_BODY else {}
+                most = MAX_PROMPT * 12 + 1000 if self.path == "/session" else MAX_BODY       # JSON writes one emoji as 12 letters
+                data = json.loads(self.rfile.read(size)) if 0 < size <= most else {}
                 if not isinstance(data, dict):
                     raise ValueError
             except ValueError:
                 return self.reply(400, {"error": "bad request"})
             try:
                 if self.path == "/session":
-                    code, body = app.start(data.get("path"), data.get("trust") is True)
+                    code, body = app.start(data.get("path"), data.get("trust") is True, data.get("model"), data.get("prompt"))
                 elif self.path == "/mkdir":
                     code, body = app.mkdir(data.get("path"), data.get("name"))
                 elif self.path == "/key":
@@ -1990,6 +2032,11 @@ def uninstall() -> None:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["with-prompt"]:    # typed into the terminal by start_session
+        try:
+            return with_prompt(Path(sys.argv[2]), sys.argv[3:])
+        except Problem as e:
+            sys.exit(f"tap2term: {e}")
     p = argparse.ArgumentParser(prog="tap2term", description="Start Claude Code sessions in your terminal from your phone.",
                                 epilog=f"Instructions and what is new: {SITE}")
     p.add_argument("--version", action="version", version=f"tap2term {VERSION}")
