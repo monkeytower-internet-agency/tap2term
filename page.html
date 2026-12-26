@@ -24,18 +24,19 @@ input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:va
 .list button:last-child{border-bottom:0}.list p{color:var(--muted);margin:0;padding:12px}
 .crumb{font-weight:600;margin:8px 0;word-break:break-all}.crumb a{color:var(--accent);text-decoration:none}
 .msg{font-size:14px;color:var(--muted);margin-top:8px}.msg:empty{margin:0}.msg.bad{color:var(--bad)}.msg a{color:var(--accent);font-weight:600}
-.svc{display:flex;align-items:center;gap:10px;margin-bottom:8px}.svc:last-child{margin-bottom:0}.svc button{width:auto;margin-left:auto;padding:8px 14px}
-.svc>div{min-width:0;overflow-wrap:anywhere}.svc button{flex:none}
+#services{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+#services button{display:flex;align-items:center;gap:10px;padding:6px 12px;text-align:left;line-height:1.25}
+#services button>span:last-child{min-width:0;overflow-wrap:anywhere}#services small{display:block;font-weight:400;font-size:13px}
 #login h2{font-size:17px;margin:0 0 4px}#login p{margin:0 0 10px;color:var(--muted);font-size:14px}
 #login a.open{display:block;text-align:center;padding:11px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
 #lok{color:var(--ok);font-weight:600;font-size:18px;text-align:center;padding:16px 0}
-.dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
 </style></head><body>
 <h1>Tap2Term</h1><p class="sub" id="who">Connecting…</p>
 <div class="card" id="login" hidden><div id="lform"><h2 id="ltitle"></h2>
-<p>Sign in on the Google page, copy the code it shows, then come back here.</p>
-<a class="open" id="lopen" target="_blank" hidden>Open the Google page</a>
-<div class="two"><input id="lcode" aria-label="Code from Google" placeholder="code from Google" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto">Paste</button></div>
+<p>Sign in on the <span class="site"></span> page, copy the code it shows, then come back here.</p>
+<a class="open" id="lopen" target="_blank" hidden>Open the <span class="site"></span> page</a>
+<div class="two"><input id="lcode" aria-label="Code" placeholder="code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto">Paste</button></div>
 <button id="lgo">Log in</button><div class="two"><button class="ghost" id="lcancel">Cancel</button></div></div>
 <div id="lok" role="status" hidden></div><div class="msg" id="lmsg" role="status"></div></div>
 <div class="card" id="start"><div id="favs"></div>
@@ -89,12 +90,13 @@ async function press(b) {
   try { await call('button/' + b.id, {}); notes[b.id] = 'Done'; } catch (e) { notes[b.id] = e.message; }
   refresh();
 }
-// gcloud login: Google opens in its own tab, this card takes the code and closes both when it worked.
+// gcloud and AWS login: their page opens in its own tab, this card takes the code and closes both when it worked.
 let login = null, tab = null, checking = false;
 const lsay = (t, bad) => { $('lmsg').textContent = t; $('lmsg').className = 'msg' + (bad ? ' bad' : ''); };
 function showLogin(b, link) {
   login = b; $('login').hidden = false; $('lform').hidden = false; $('lok').hidden = true;
-  $('ltitle').textContent = b.label + ' · ' + b.login;
+  $('ltitle').textContent = b.label + ' · ' + b.login; $('lcode').placeholder = 'code from ' + b.site;
+  document.querySelectorAll('.site').forEach(e => e.textContent = b.site);
   $('lopen').hidden = !link; if (link) $('lopen').href = link; else $('lopen').removeAttribute('href');
 }
 function closeLogin() {
@@ -105,8 +107,8 @@ async function startLogin(b) {
   if (login || checking) return;
   delete notes[b.id];
   tab = window.open('', '_blank');      // now, inside the tap: later the browser would block it
-  try { tab.document.body.textContent = 'Opening Google…'; } catch (e) {}
-  showLogin(b); lsay('Asking gcloud for the link…'); checking = true;
+  try { tab.document.body.textContent = 'Opening ' + b.site + '…'; } catch (e) {}
+  showLogin(b); lsay('Asking for the link…'); checking = true;
   try { const d = await call('login/' + b.id, {}); showLogin(b, d.link); lsay(''); if (tab) tab.location.href = d.link; }
   catch (e) { closeLogin(); notes[b.id] = e.message; refresh(); }
   checking = false; $('login').scrollIntoView({block: 'start'});
@@ -143,12 +145,13 @@ $('lcancel').onclick = async () => {
 function services(buttons) {
   $('services').hidden = !buttons.length;
   $('services').replaceChildren(...buttons.map(b => {
-    const row = el('div'), dot = el('span'), go = el('button', b.cooldown ? 'Wait ' + b.cooldown + ' s' : /^Restart /.test(b.label) ? 'Restart' : b.login ? 'Log in' : 'Run', () => b.login ? startLogin(b) : press(b)), text = el('div', b.label.replace(/^Restart /, ''));
-    row.className = 'svc'; dot.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); dot.hidden = b.up === null;
-    dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', b.login ? (b.up ? 'logged in' : 'not logged in') : b.up ? 'running' : 'not responding');
-    go.disabled = b.cooldown > 0; go.setAttribute('aria-label', b.label);
-    if (notes[b.id]) { const n = el('div', notes[b.id]); n.className = 'msg'; n.style.margin = 0; text.append(n); }
-    row.append(dot, text, go); return row;
+    const go = el('button', '', () => b.login ? startLogin(b) : press(b)), dot = el('span'), text = el('span', b.label.replace(/^Restart /, ''));
+    const does = b.login ? 'Log in' : /^Restart /.test(b.label) ? 'Restart' : 'Run';
+    dot.className = 'dot' + (b.up === true ? ' up' : b.up === false ? ' down' : ''); dot.hidden = b.up === null;
+    text.append(el('small', notes[b.id] && notes[b.id] !== 'Done' ? notes[b.id] : b.cooldown ? 'Wait ' + b.cooldown + ' s' : b.login && b.up ? 'Logged in' : does));
+    const state = b.up === null ? '' : b.login ? (b.up ? ', logged in' : ', not logged in') : b.up ? ', running' : ', not responding';
+    go.disabled = b.cooldown > 0; go.setAttribute('aria-label', (does === 'Restart' ? b.label : does + ' ' + b.label) + state);
+    go.append(dot, text); return go;
   }));
 }
 async function refresh() {
@@ -157,7 +160,7 @@ async function refresh() {
     const d = await call('status');
     $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons);
     if (d.buttons.some(b => b.checking)) setTimeout(refresh, 1000);
-    const open = d.buttons.find(b => b.link);       // the phone may have reloaded this page while Google was open
+    const open = d.buttons.find(b => b.link);       // the phone may have reloaded this page while the other one was open
     if (open && !login && !checking) showLogin(open, open.link);
     if (first) { first = false; $('favs').append(...d.favorites.map(f => el('button', 'Start in ' + f.label, () => start(f.path)))); browse(d.start_dir); }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }

@@ -62,11 +62,27 @@ STATIC = {
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
 }
-GOOGLE_LINK = re.compile(r"(https://accounts\.google\.com/\S+)\s")
-GOOGLE_CODE = re.compile(r"^[A-Za-z0-9/._~%-]{10,1024}$")
+LOGINS = {      # button setting: what to run, with the setting's value for {}
+    "gcloud_login": {
+        "site": "Google", "name": "{}",
+        "value": re.compile(r"[^\s@-][^\s@]*@[^\s@]+"), "hint": 'the Google account, e.g. "you@example.com"',
+        "login": ["gcloud", "auth", "login", "{}", "--no-launch-browser", "--force", "--brief"],
+        "check": ["gcloud", "auth", "print-access-token", "{}"],
+        "link": re.compile(r"(https://accounts\.google\.com/\S+)\s"),
+        "code": re.compile(r"[A-Za-z0-9/._~%-]{10,1024}"),
+    },
+    "aws_login": {
+        "site": "AWS", "name": "AWS profile {}",
+        "value": re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@+-]{0,63}"), "hint": 'the AWS profile, e.g. "default"',
+        "login": ["aws", "login", "--remote", "--profile", "{}"],
+        "check": ["aws", "sts", "get-caller-identity", "--profile", "{}"],
+        "link": re.compile(r"(https://(?:[a-z0-9-]+\.)*signin\.[a-z0-9.-]+/\S+)\s"),
+        "code": re.compile(r"[A-Za-z0-9+/=_-]{10,8192}"),
+    },
+}
 LOGIN_LINK_S, LOGIN_CHECK_S, LOGIN_OPEN_S = 30, 60, 15 * 60
 LOGIN_FRESH_S, PAGE_AWAY_S = 5 * 60, 15      # the open page asks for the status every 5 s
-LINK_WAIT_S, START_COOLDOWN_S, BUTTON_COOLDOWN_S, MAX_BODY = 40, 5, 20, 2048
+LINK_WAIT_S, START_COOLDOWN_S, BUTTON_COOLDOWN_S, MAX_BODY = 40, 5, 20, 10240
 
 
 class Problem(Exception):
@@ -111,12 +127,14 @@ def config_problems(given: object) -> list[str]:
             continue
         seen.add(b["id"])
         server = b.get("server")
-        if ("command" in b) + (server is not None) + ("gcloud_login" in b) != 1:
-            out.append(f"button {b['id']}: give it one of command, server or gcloud_login")
+        logins = [k for k in LOGINS if k in b]
+        if ("command" in b) + (server is not None) + len(logins) != 1:
+            out.append(f"button {b['id']}: give it one of command, server, {' or '.join(LOGINS)}")
             continue
-        if "gcloud_login" in b:
-            if not re.fullmatch(r"[^\s@-][^\s@]*@[^\s@]+", str(b["gcloud_login"])):
-                out.append(f"button {b['id']}: gcloud_login must be the Google account, e.g. \"you@example.com\"")
+        if logins:
+            kind = LOGINS[logins[0]]
+            if not isinstance(b[logins[0]], str) or not kind["value"].fullmatch(b[logins[0]]):
+                out.append(f"button {b['id']}: {logins[0]} must be {kind['hint']}")
             continue
         if server is not None and not (isinstance(server, dict) and isinstance(server.get("dir"), str)
                                        and isinstance(server.get("port"), int)):
@@ -609,22 +627,23 @@ class Folders:
         return {"path": self.rel(p), "parent": None if p == self.root else self.rel(p.parent), "dirs": names}
 
 
-# --- gcloud login ---------------------------------------------------------------------------
+# --- gcloud and AWS login -------------------------------------------------------------------
 
-class GcloudLogin:
-    """One `gcloud auth login`: it prints a Google link, then waits for the code Google shows.
+class CodeLogin:
+    """One login on the command line: it prints a link, then waits for the code the web page shows.
 
-    The code only fits the process that made the link, so the process stays open in between. gcloud itself
-    refuses the login when another account than `account` was used.
+    The code only fits the process that made the link, so the process stays open in between. The command itself
+    refuses another account: gcloud compares it with `who`, aws asks before it changes a profile and gets no answer.
     """
 
-    def __init__(self, account: str):
-        self.account, self.output, self.url = account, "", None
+    def __init__(self, kind: str, who: str):
+        self.kind, self.who, self.output, self.url = LOGINS[kind], who, "", None
+        self.tool = self.kind["login"][0]
         try:
-            self.proc = subprocess.Popen(["gcloud", "auth", "login", account, "--no-launch-browser", "--force", "--brief"],
+            self.proc = subprocess.Popen([x.format(who) for x in self.kind["login"]],
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         except FileNotFoundError:
-            raise Problem("gcloud is not installed, or not on the service's PATH") from None
+            raise Problem(f"{self.tool} is not installed, or not on the service's PATH") from None
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
         self.timer = threading.Timer(LOGIN_OPEN_S, self.cancel)
@@ -638,7 +657,7 @@ class GcloudLogin:
     def link(self) -> str:
         deadline = time.monotonic() + LOGIN_LINK_S
         while time.monotonic() < deadline:
-            found = GOOGLE_LINK.search(self.output)
+            found = self.kind["link"].search(self.output)
             if found:
                 self.url = found[1]
                 return self.url
@@ -646,7 +665,7 @@ class GcloudLogin:
                 break
             time.sleep(0.1)
         self.cancel()
-        raise Problem(self.why("gcloud showed no login link"))
+        raise Problem(self.why(f"{self.tool} showed no login link"))
 
     def waiting(self) -> bool:
         return self.url is not None and self.proc.poll() is None
@@ -660,14 +679,16 @@ class GcloudLogin:
             pass                            # it ended by itself; its output says why
         except subprocess.TimeoutExpired:
             self.cancel()
-            raise Problem("gcloud did not answer") from None
+            raise Problem(f"{self.tool} did not answer") from None
         self.cancel()
         if self.proc.returncode:
-            raise Problem(self.why("gcloud refused the code"))
+            raise Problem(self.why(f"{self.tool} refused the code"))
 
     def why(self, otherwise: str) -> str:
         self.reader.join(2)
-        errors = re.findall(r"ERROR: (?:\(\S+\) )?(.+)", self.output)
+        if "Do you want to overwrite" in self.output:
+            return "that is another AWS login than this profile uses"
+        errors = re.findall(r"ERROR\]?: (?:\(\S+\) )?(.+)", self.output)
         return errors[-1].strip()[:300] if errors else otherwise
 
     def cancel(self) -> None:
@@ -678,10 +699,11 @@ class GcloudLogin:
 
 
 class LoginCheck:
-    """Is `account` logged in? Asked in the background when the page opens, then every few minutes while it is open."""
+    """Is `who` logged in? Asked in the background when the page opens, then every few minutes while it is open."""
 
-    def __init__(self, account: str):
-        self.account, self.up, self.thread = account, None, None
+    def __init__(self, kind: str, who: str):
+        self.command = [x.format(who) for x in LOGINS[kind]["check"]]
+        self.up, self.thread = None, None
         self.asked = self.checked = -1e9
 
     def look(self) -> dict:
@@ -699,10 +721,14 @@ class LoginCheck:
 
     def _check(self) -> None:
         try:
-            run(["gcloud", "auth", "print-access-token", self.account])
+            run(self.command)
             self.up = True
         except Problem:
             self.up = False
+
+
+def login_kind(button: dict) -> str | None:
+    return next((k for k in LOGINS if k in button), None)
 
 
 # --- web ------------------------------------------------------------------------------------
@@ -714,7 +740,7 @@ class App:
         self.buttons = {b["id"]: b for b in cfg["buttons"]}
         self.last, self.lock, self.whois_cache = {}, threading.Lock(), {}
         self.logins, self.login_lock = {}, threading.Lock()
-        self.checks = {b["id"]: LoginCheck(b["gcloud_login"]) for b in cfg["buttons"] if "gcloud_login" in b}
+        self.checks = {b["id"]: LoginCheck(k, b[k]) for b in cfg["buttons"] for k in LOGINS if k in b}
 
     def user(self, peer: str, headers) -> str | None:
         """Who is asking, or None. The proof comes from Tailscale, never from the page."""
@@ -780,16 +806,19 @@ class App:
         return 201, {"path": self.folders.rel(parent / name)}
 
     def login_state(self, button: dict) -> dict:
-        """For a login button: its account, whether it is logged in, and the Google link while a login waits for its code."""
-        if "gcloud_login" not in button:
+        """For a login button: its account, whether it is logged in, and the link while a login waits for its code."""
+        kind = login_kind(button)
+        if kind is None:
             return {}
         login = self.logins.get(button["id"])
-        return {"login": button["gcloud_login"], "link": login.url if login and login.waiting() else None,
+        return {"login": LOGINS[kind]["name"].format(button[kind]), "site": LOGINS[kind]["site"],
+                "link": login.url if login and login.waiting() else None,
                 **self.checks[button["id"]].look()}
 
     def login(self, key: str, step: str, code: object) -> tuple[int, dict]:
         button = self.buttons.get(key)
-        if button is None or "gcloud_login" not in button or step not in ("", "code", "cancel"):
+        kind = login_kind(button or {})
+        if kind is None or step not in ("", "code", "cancel"):
             return 404, {"error": "no such button"}
         with self.login_lock:
             login = self.logins.get(key)
@@ -797,22 +826,22 @@ class App:
                 if login is None or not login.waiting():
                     return 409, {"error": "this login has ended, start again"}
                 code = code.strip() if isinstance(code, str) else ""
-                if not GOOGLE_CODE.match(code):
-                    return 400, {"error": "that is not the code from the Google page"}
+                if not LOGINS[kind]["code"].fullmatch(code):
+                    return 400, {"error": f"that is not the code from the {LOGINS[kind]['site']} page"}
                 login.finish(code)
                 self.checks[key].start()
-                return 200, {"account": login.account}
+                return 200, {"account": LOGINS[kind]["name"].format(login.who)}
             if login:
                 login.cancel()
                 del self.logins[key]
             if step == "cancel":
                 return 200, {"ok": True}
-            login = self.logins[key] = GcloudLogin(button["gcloud_login"])
+            login = self.logins[key] = CodeLogin(kind, button[kind])
             return 201, {"link": login.link()}
 
     def press(self, key: str) -> tuple[int, dict]:
         button = self.buttons.get(key)
-        if button is None or "gcloud_login" in button:
+        if button is None or login_kind(button):
             return 404, {"error": "no such button"}
         wait = self.cooldown(key, BUTTON_COOLDOWN_S, take=True)
         if wait:

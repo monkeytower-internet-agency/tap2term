@@ -18,7 +18,7 @@ there is no window with it. The session ran on your computer all along, but with
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
 And there is more on the same page: start in your favourite folders with one tap, [restart your dev servers](#restart-buttons)
-and [log in to gcloud](#gcloud-login), all from the phone.
+and log in to [gcloud](#gcloud-login) or [AWS](#aws-login), all from the phone.
 
 **You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
 
@@ -110,6 +110,17 @@ worked for two seconds, then closes. The dot is green while that account is logg
 gcloud keeps an access token for up to an hour, so it can turn red that much late. Only that account is accepted, and it becomes gcloud's active account. The
 login on the computer waits 15 minutes for the code.
 
+## AWS login
+
+The same for `aws login` (AWS CLI 2.32 or newer), which ends after 12 hours at most:
+
+```json
+{"id": "aws", "label": "Amazon SES", "aws_login": "default"}
+```
+
+`aws_login` is the AWS profile. It needs a region (`aws configure set region eu-central-1 --profile default`) and must not hold
+access keys. If the profile already belongs to an AWS login, no other one is accepted; the first login decides.
+
 ## Security
 
 This page starts an agent that can run commands on your computer. Treat it like SSH access.
@@ -119,7 +130,7 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder, press a button and send the code of a gcloud login, nothing else. It cannot send a command or a prompt.
+- The phone can choose a folder, press a button and send the code of a gcloud or AWS login, nothing else. It cannot send a command or a prompt.
   Commands come only from your config file.
 - Hidden folders and everything outside `root` are out of reach, also through symlinks.
 - Claude is started by its full path, so a shell alias that skips permission checks does not apply.
