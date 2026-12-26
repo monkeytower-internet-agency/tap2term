@@ -2,6 +2,8 @@
 
 **Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too.**
 
+Free and open source, under the [MIT licence](LICENSE). Website: [t2t.olaf-klein.de](https://t2t.olaf-klein.de)
+
 Tap once on your phone. A normal, interactive Claude Code session opens in herdr or tmux on your
 computer, and the Claude app opens the same session on your phone. Work on it while you are out, then
 sit down at your desk and carry on in the terminal.
@@ -55,7 +57,7 @@ It asks two questions, then shows the development servers it found:
 2. **When may Claude act without asking?** As your Claude Code settings say, always ask, auto mode, or never ask.
 
 It finds Vite, Next.js, FastAPI, Django, Rails and [others](#restart-buttons) that are running, and offers a restart button
-for each. Nothing is added unless you say yes. Then it prints the one command that publishes the page inside your tailnet. Open the page on your phone and
+for each. It also asks which [logins](#login-buttons) you want on the phone. Nothing is added unless you say yes. Then it prints the one command that publishes the page inside your tailnet. Open the page on your phone and
 choose "Add to home screen": the icon is called **t2t**.
 
 ## Settings
@@ -69,6 +71,7 @@ choose "Add to home screen": the icon is called **t2t**.
 | `favorites` | folders with a button of their own |
 | `start_dir`, `root` | where the folder list opens, and the folder it can never leave (default: your home folder) |
 | `buttons` | restart buttons and your own, see below |
+| `trust_folders` | `true`: always trust a new folder instead of asking on the phone (default: `false`) |
 | `claude_args` | extra words for the `claude` command, for example `["--model", "opus"]` |
 | `allowed_users` | Tailscale logins that may use the page |
 | `origins` | the page's address |
@@ -87,8 +90,18 @@ while the server is running fine.
   `~/.local/state/tap2term/<button>.log`. Variables you had set only in that terminal are gone, so keep them in a `.env`.
   If another program has taken the port, nothing is touched.
 
-It knows Vite, Next.js, Nuxt, Astro, Storybook, webpack, React, Angular, Expo, Gatsby, Remix, Wrangler, nodemon, FastAPI,
-Uvicorn, Hypercorn, Gunicorn, Django, Flask, Streamlit, Rails, Puma, Laravel, Hugo, Jekyll, air and Phoenix. Databases never get a button.
+These get a button by themselves:
+
+| | |
+| :-- | :-- |
+| JavaScript | Vite, Next.js, Nuxt, Astro, React, Angular, Remix, Gatsby, Storybook, webpack, Expo, Wrangler, nodemon |
+| Python | FastAPI, Django, Flask, Streamlit, Uvicorn, Gunicorn, Hypercorn |
+| Ruby, PHP, Elixir, Go | Rails, Puma, Laravel, Phoenix, air |
+| Static sites | Hugo, Jekyll |
+| Containers | everything that runs in Docker or Podman with an open port |
+| Other apps | everything that runs under pm2 |
+
+Databases never get a button.
 Add what it suggests with `setup --button <id>`, or write your own:
 
 ```json

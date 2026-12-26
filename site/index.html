@@ -2,9 +2,9 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tap2Term</title>
-<meta name="claude:search" content="Homepage of Tap2Term (t2t), a free open-source tool that starts Claude Code sessions in your own herdr or tmux terminal from a phone. Sunset-coloured product page with a phone you can tap and a terminal that answers, plus restart buttons, a gcloud login button, install steps and safety terms.">
+<meta name="claude:search" content="Homepage of Tap2Term (t2t), a free open-source tool that starts Claude Code sessions in your own herdr or tmux terminal from a phone. Sunset-coloured product page with a phone you can tap and a terminal that answers, plus restart buttons for dev servers, login buttons for Claude Code, GitHub, Google Cloud, AWS, Expo and Stripe, install steps and safety terms.">
 <meta name="description" content="Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too. Free, open source, for herdr and tmux.">
-<meta property="og:title" content="Tap2Term"><meta property="og:description" content="Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too."><meta property="og:image" content="https://t2t.olaf-klein.de/og.png"><meta property="og:url" content="https://t2t.olaf-klein.de/">
+<meta property="og:title" content="Tap2Term"><meta property="og:description" content="Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too. Free and open source."><meta property="og:image" content="https://t2t.olaf-klein.de/og.png"><meta property="og:url" content="https://t2t.olaf-klein.de/">
 <link rel="canonical" href="https://t2t.olaf-klein.de/"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#ff9a4a">
 <style>
 @font-face{font-family:Gabarito;src:url(fonts/gabarito.woff2) format("woff2");font-weight:400 900;font-display:swap}
@@ -25,7 +25,7 @@ nav img{width:38px;height:38px;border-radius:10px;display:block}nav b{font-size:
 .hero{position:relative;background:linear-gradient(#ff7f45,#ffb25c 70%,#ffd07a 86%);overflow:hidden;padding:112px max(5vw,16px) 156px}
 .hero>svg{position:absolute;inset:0;width:100%;height:100%}
 .hero .in{position:relative;display:grid;grid-template-columns:minmax(0,9fr) minmax(0,14fr);gap:clamp(24px,3vw,44px);align-items:center}
-.hero .lead{margin:20px 0 28px}.cta{display:flex;flex-wrap:wrap;gap:12px}
+.hero .lead{margin:20px 0 28px}.cta{display:flex;flex-wrap:wrap;gap:12px}.free{margin-top:18px;font-size:clamp(19px,1.7vw,22px);font-weight:700}
 .stage{position:relative;padding:20px 0 0 246px}
 .term{background:#1b1420;color:#e9dfe4;border-radius:14px;box-shadow:0 26px 50px #2a0f1c59;font:400 13px/1.6 Mono,Menlo,monospace;overflow:hidden;height:470px;display:flex;flex-direction:column}
 .bar{display:flex;gap:7px;padding:12px 14px 12px 28px;background:#2a1f30;color:#a998a4;align-items:center}.bar i{width:11px;height:11px;border-radius:50%;background:#ff6a5f}.bar i+i{background:#ffc04a}.bar i+i+i{background:#4cc46a}.bar span{margin-left:8px}
@@ -60,7 +60,7 @@ nav img{width:38px;height:38px;border-radius:10px;display:block}nav b{font-size:
 .who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px clamp(28px,5vw,72px);margin-top:26px;font-size:18px}
 .sea{background:var(--sea);color:#fff}.sea .lead{color:#d9eef0;margin-top:18px}
 .long{font-size:clamp(28px,3.2vw,42px)}.restart{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(28px,5vw,72px);align-items:center}
-.names{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:26px;font-size:clamp(20px,2vw,26px);font-weight:700;line-height:1.3;color:var(--sun)}
+.names{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:26px;font-size:clamp(18px,1.6vw,22px);font-weight:700;line-height:1.3;color:var(--sun)}.login .names{color:var(--ink)}
 .log{background:var(--deep);border-radius:16px;padding:22px 24px;font:400 14px/1.8 Mono,Menlo,monospace;overflow-x:auto}.log pre{margin:0;font:inherit}
 .login{background:var(--sun)}.login .btn{margin-top:26px}.card{background:#f4f6f8;color:#14171c;border-radius:24px;padding:22px;box-shadow:0 26px 44px #2a0f1c40;max-width:420px;width:100%;justify-self:center;display:grid;gap:12px}
 .card b{font-size:19px}.card p{color:#5a626c;font-size:15px}.card span{border-radius:12px;min-height:48px;display:flex;align-items:center;justify-content:center;font-weight:700;background:#fff;color:#084f84;box-shadow:inset 0 0 0 1px #cfd8e0;padding:0 14px}
@@ -78,7 +78,7 @@ footer{background:var(--deep);color:#d9eef0;padding:44px max(5vw,16px)}footer .i
 @media(max-width:640px){.stage{padding:0}.spaces{padding-left:0}.phone{position:relative;margin:auto}.term{height:320px;margin-top:-34px;padding-top:34px}.bar{display:none}.cols{grid-template-columns:minmax(0,118px) minmax(0,1fr)}.wake{position:static;margin-top:14px;text-align:center}.rules{grid-template-columns:minmax(0,1fr)}nav a.hide{display:none}.hero{padding-top:96px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
 </style></head><body>
-<nav><img src="icon-192.png" alt=""><b>Tap2Term</b><a class="hide" href="#why">Why</a><a class="hide" href="#restart">Restart buttons</a><a class="hide" href="#gcloud">gcloud login</a><a href="#install">Install</a><a class="hide" href="#safety">Safety</a><a href="https://github.com/monkeytower-internet-agency/tap2term">GitHub</a></nav>
+<nav><img src="icon-192.png" alt=""><b>Tap2Term</b><a class="hide" href="#why">Why</a><a class="hide" href="#restart">Restart buttons</a><a class="hide" href="#gcloud">Logins</a><a href="#install">Install</a><a class="hide" href="#safety">Safety</a><a href="https://github.com/monkeytower-internet-agency/tap2term">GitHub</a></nav>
 
 <header class="hero">
 <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -90,6 +90,7 @@ footer{background:var(--deep);color:#d9eef0;padding:44px max(5vw,16px)}footer .i
 <h1>Start Claude Code on your phone. Finish it at your desk.</h1>
 <p class="lead">Claude lets you take a session from your desk to your phone. Tap2Term makes it work the other way round too: tap the icon, and a real Claude Code session opens in your own terminal at home. Work on it in the Claude app while you are out, then sit down and carry on.</p>
 <div class="cta"><a class="btn" href="#install">Install it</a><a class="btn line" href="https://github.com/monkeytower-internet-agency/tap2term">Source on GitHub</a></div>
+<p class="free">Free and open source</p>
 </div>
 <div class="stage">
 <div class="phone"><div class="screen" id="screen" aria-live="polite"></div></div>
@@ -112,7 +113,8 @@ footer{background:var(--deep);color:#d9eef0;padding:44px max(5vw,16px)}footer .i
 <div><h2 class="long">Your local dev server is stuck, or needs a restart for code changes to take effect?</h2>
 <p class="lead"><b>Restart it from the sofa.</b></p>
 <p class="lead">Setup looks at what you are running and offers a restart button for each server. You choose which ones go on the phone. The dot shows whether a server is up. The button is always there, so you can also restart one that runs fine, for example to make your API load new code or packages.</p>
-<p class="names"><span>Vite</span><span>FastAPI</span><span>Next.js</span><span>Django</span><span>Rails</span><span>Astro</span><span>Flask</span><span>Expo</span><span>Laravel</span><span>Docker containers</span><span>and many more</span></p></div>
+<p class="names"><span>Vite</span><span>Next.js</span><span>Nuxt</span><span>Astro</span><span>React</span><span>Angular</span><span>Remix</span><span>Gatsby</span><span>Storybook</span><span>webpack</span><span>Expo</span><span>Wrangler</span><span>nodemon</span><span>FastAPI</span><span>Django</span><span>Flask</span><span>Streamlit</span><span>Uvicorn</span><span>Gunicorn</span><span>Hypercorn</span><span>Rails</span><span>Puma</span><span>Laravel</span><span>Phoenix</span><span>Go (air)</span><span>Hugo</span><span>Jekyll</span></p>
+<p class="lead">Also apps under pm2, and containers in Docker or Podman. For any other service, add a button with its own restart command.</p></div>
 <div class="log"><pre>$ python3 tap2term.py detect
 
 vite-shop
@@ -127,11 +129,11 @@ fastapi-api
 </div></section>
 
 <section class="band login" id="gcloud"><div class="in restart">
-<div><h2 class="long">Google Cloud wants you to log in again?</h2>
-<p class="lead" style="margin-top:18px"><b>Do it from the phone.</b></p>
-<p class="lead" style="margin-top:18px"><code>gcloud auth login</code> normally needs you at the terminal. With this button you sign in on Google’s page, copy the code it shows and paste it into Tap2Term. Your computer is logged in, and Claude can carry on.</p>
-<p class="lead" style="margin-top:18px">You set the Google account once. No other account is accepted.</p>
-<p class="lead" style="margin-top:18px">The same works for Claude Code, GitHub, AWS, Expo and Stripe. A bar on the page shows which login has run out.</p>
+<div><h2 class="long">A login has run out, and you are not at your desk?</h2>
+<p class="lead" style="margin-top:18px"><b>Renew it from the phone.</b></p>
+<p class="names"><span>Claude Code</span><span>GitHub</span><span>Google Cloud</span><span>AWS</span><span>Expo</span><span>Stripe</span></p>
+<p class="lead" style="margin-top:18px">A login like <code>gcloud auth login</code> normally needs you at the terminal. Here you tap a button, sign in on the service’s own page and carry the code across. Your computer is logged in, and Claude can carry on.</p>
+<p class="lead" style="margin-top:18px">A bar on the page shows which login has run out and which account is in use. With GitHub, Google Cloud and Stripe you can also switch between accounts.</p>
 <a class="btn" href="https://github.com/monkeytower-internet-agency/tap2term#login-buttons">How to add the buttons</a></div>
 <div class="card" role="img" aria-label="The login card on the phone: open the Google page, paste the code, logged in"><b>gcloud auth login</b><p>Sign in on the Google page, copy the code it shows, then come back here.</p><span>Open the Google page</span><div class="code2"><span>4/0AbCd…</span><span>Paste</span></div><span class="done">✓ Logged in as you</span></div>
 </div></section>
