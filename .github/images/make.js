@@ -5,9 +5,10 @@ const root = path.join(__dirname, '../..'), type = f => ({html: 'text/html', png
 const login = (id, label, who, up = true) => ({id, label, up, cooldown: 0, login: who, site: label, can: [], accounts: [{id: who, name: who, active: true}], link: null});
 const server = (id, label, up) => ({id, label: 'Restart ' + label, up, cooldown: 0});
 const answers = {
-  status: {version: '1.2', update: null, user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
+  status: {version: '1.3', update: null, user: 'you@example.com', host: 'studio', start_dir: 'Projects/shop', favorites: [{label: 'shop', path: 'Projects/shop'}, {label: 'api', path: 'Projects/api'}],
     buttons: [server('vite', 'Vite · shop', true), server('api', 'FastAPI · api', false), login('claude', 'Claude', 'you@example.com'), login('github', 'GitHub', 'octocat'),
       login('gcloud', 'gcloud', 'you@example.com', false), login('aws', 'AWS', 'you'), login('expo', 'Expo', 'octocat'), login('stripe', 'Stripe', 'Shop (test)')]},
+  attach: {id: '0123456789abcdef', name: 'screenshot.png'},
   dirs: {path: 'Projects/shop', parent: 'Projects', dirs: ['assets', 'docs', 'functions', 'site', 'tests']},
   keys: {files: [{path: 'Projects/shop', file: '.env', label: '.env', new: false, names: ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'SITE_URL'].map((name, i) => ({name, set: i > 1}))}], known: [], guess: {}},
   files: {more: 0, max: 5e7, files: [['hero.png', '117 KB', true], ['logo.png', '9 KB', true], ['invoice.pdf', '84 KB'], ['orders.csv', '12 KB']].map(([name, size, picture]) => ({name, size, picture: !!picture, bytes: 9999, time: 1798200000, type: ''}))},
@@ -25,7 +26,8 @@ const answers = {
   await serve(app, '', 'page.html');
   const shot = async caption => { await app.evaluate(() => document.activeElement.blur()); await app.waitForTimeout(150); shots.push([caption, (await app.screenshot()).toString('base64')]); };
   await app.goto('http://t2t.test/'); await app.waitForSelector('#key:enabled'); await shot('Start a session');
-  await app.click('#favs .more'); await app.fill('#wprompt', 'Work on ticket 42: the date picker is empty in Safari. Read docs/dates.md first.'); await shot('Prompt and model'); await app.click('#wclose');
+  await app.click('#favs .more'); await app.fill('#wprompt', 'Work on ticket 42: the date picker is empty in Safari. Read docs/dates.md first.');
+  await app.setInputFiles('#winput', {name: 'safari.png', mimeType: 'image/png', buffer: fs.readFileSync(path.join(root, 'site/og.png'))}); await app.waitForSelector('#wgo:enabled'); await shot('Prompt and model'); await app.click('#wclose');
   await app.click('#bar'); await shot('Restart and log in');
   await app.click('#grip'); await app.click('#key'); await app.waitForSelector('#kform');
   await app.fill('#kname', 'STRIPE_SECRET_KEY'); await app.fill('#kvalue', 'sk_test_' + 'x'.repeat(24)); await shot('Add a key');

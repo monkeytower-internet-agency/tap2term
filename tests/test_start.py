@@ -1,10 +1,14 @@
 """Starting with a chosen model and a first prompt."""
 import json
+import os
 import shlex
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
 from unittest import mock
 
 from test_tap2term import LINK, ME, ORIGIN, FakeTerminal, Server, t
@@ -84,6 +88,56 @@ class Start(Server):
         p = subprocess.run(shlex.split(self.term.opened[0][2]), capture_output=True, text=True)
         self.assertEqual((p.returncode, p.stdout), (1, ""))
         self.assertIn("the prompt is gone", p.stderr)
+
+    def attach(self, name, data=b"picture", **headers):
+        base = {"Tailscale-User-Login": ME, "Origin": ORIGIN, "X-Tap2Term": "1"} | headers
+        req = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}/attach?" + urllib.parse.urlencode({"name": name}), data=data, headers=base)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, json.loads(e.read())
+
+    def test_attached_files_reach_claude(self):
+        a, b = self.attach("Bild ä (1).png")[1], self.attach("notes.txt", b"hello")[1]
+        self.assertEqual(self.start(prompt="Look", model="Oh", files=[a["id"], b["id"]])[0], 201)
+        place = self.app.attached.place
+        one, two = place / a["id"] / "Bild-a-1-.png", place / b["id"] / "notes.txt"
+        self.assertEqual((one.read_bytes(), two.read_bytes()), (b"picture", b"hello"))
+        self.assertEqual(self.term.words[-2:], ["--", f"Look\n\nAttached: @{one} @{two}"])
+        rules = self.term.words.index("--allowedTools")
+        self.assertEqual(self.term.words[rules:rules + 3], ["--allowedTools", f"Read(/{one})", f"Read(/{two})"])
+        self.assertEqual(self.start(files=[b["id"]])[0], 201)
+        self.assertEqual(self.term.words[-1], f"Attached: @{two}")
+        self.assertEqual((place.stat().st_mode & 0o777, one.parent.stat().st_mode & 0o777), (0o700, 0o700))
+        self.assertEqual(list((self.root / "code/app").iterdir()), [])
+
+    def test_attached_names(self):
+        for name, want in (("../../x.png", "x.png"), (".env", "env"), ("", "file"), ("照片.jpg", "jpg"), ("a" * 300 + ".png", "a" * 80 + ".png"), ('a"b @c\n.png', "a-b-c-.png")):
+            self.assertEqual(self.attach(name)[1]["name"], want)
+
+    def test_only_files_that_were_attached(self):
+        good = self.attach("a.png")[1]["id"]
+        for files in (["0" * 16], ["../" + good], [good + "\n"], [7], good, {"a": 1}, [good] * (t.MAX_ATTACHED + 1)):
+            self.assertEqual(self.start(files=files)[0], 400, files)
+        self.assertEqual(self.term.opened, [])
+
+    def test_attaching_is_refused_like_everything_else(self):
+        for headers in ({"Origin": "https://evil.example"}, {"X-Tap2Term": ""}, {"Tailscale-User-Login": "other@example.com"}):
+            self.assertEqual(self.attach("a.png", **headers)[0], 403)
+        with mock.patch.object(t, "MAX_FILE", 3):
+            self.assertEqual(self.attach("a.png")[0], 413)
+        self.assertFalse(self.app.attached.place.exists())
+
+    def test_old_attachments_go(self):
+        old, new = self.attach("a.png")[1]["id"], self.attach("b.png")[1]["id"]
+        other = self.app.attached.place / "something-else"
+        other.mkdir()
+        for folder in (self.app.attached.place / old, other):
+            os.utime(folder, (1, 1))
+        third = self.attach("c.png")[1]["id"]
+        self.assertEqual({p.name for p in self.app.attached.place.iterdir()}, {new, third, "something-else"})
 
     def test_config(self):
         """A config from 1.1 still works, so the update does not turn back."""
