@@ -21,7 +21,7 @@ there is no window with it. The session ran on your computer all along, but with
 | in the Claude app | works | no window, and not in `/resume` |
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
-And there is more on the same page: start in your favourite folders with one tap, [choose the model and paste the first prompt](#model-and-first-prompt), [restart your dev servers](#restart-buttons),
+And there is more on the same page: start in your favourite folders with one tap, [find any other folder](#find-a-folder) by its name, [choose the model and give Claude a first prompt with screenshots](#model-and-first-prompt), [restart your dev servers](#restart-buttons),
 [renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe), [put a key into a `.env`](#keys)
 and [move files](#files) between the phone and a project, all from the phone.
 
@@ -88,11 +88,19 @@ A tap on **Start in …** starts at once. The arrow next to it, or a long press 
 
 - **First prompt:** type or paste it, for example the one another session wrote for the next ticket, and Claude begins with it. Slash commands
   work too. It is used once; a plain tap on the button never sends it. 30,000 letters at most.
+- **Screenshots and files:** **Paste** also takes a picture from the clipboard, and **+ Photo or file** takes photos or files from the phone, ten at most and 50 MB
+  each. Claude gets them with the prompt. They do not go into the project: they stay in `~/.local/state/tap2term/attached` on the computer, and t2t deletes
+  them after 30 days, the next time you attach something. To put a file into the project, use [Files](#files).
 - **Model:** Fable, Opus, Sonnet or Haiku, always the newest version. **Default** uses your Claude Code settings.
 - **Effort:** low, medium, high, xhigh or max. t2t remembers the last effort of each model, like Claude Code does.
 
 The phone remembers the model for each folder, and the button shows it, for example **Opus · high**. The choice holds for the session you
 start and changes no settings on the computer; you can still switch the model in the session.
+
+## Find a folder
+
+Type a part of the name into **Find a folder** above the list. The list gets shorter while you type. From two letters on, t2t also looks up to six levels
+further down and shows those folders with their path. Hidden folders and the likes of `node_modules` are left out. Enter opens the first one.
 
 ## Restart buttons
 
@@ -212,7 +220,7 @@ This page starts an agent that can run commands on your computer. Treat it like 
 - Tailscale says who is asking. Only the logins in `allowed_users` get in; tagged devices do not.
 - **Other accounts on the same computer can reach the local port and pretend to be you.** Do not use Tap2Term on
   a computer you share with people you do not trust.
-- The phone can choose a folder and a model, give Claude its first prompt, press a button and send the code of a login, switch or log out an account, write a value into a `.env` file, read and save files in your project folders, and install a signed [update](#updates) of t2t, nothing else.
+- The phone can choose a folder and a model, give Claude its first prompt with pictures and files, press a button and send the code of a login, switch or log out an account, write a value into a `.env` file, read and save files in your project folders, and install a signed [update](#updates) of t2t, nothing else.
   A prompt can make Claude do whatever your `permissions` setting allows, as in the Claude app.
   But a file you save can be a script or a project's settings, so whoever may use the page can change what your projects do.
   The commands behind the buttons come only from your config file. Names that make programs run other code, such as `NODE_OPTIONS` or `PATH`, are refused.

@@ -22,10 +22,12 @@ button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accen
 .split small{display:block;font-size:13px;line-height:1.3;opacity:.85}
 .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.top h2{font-size:17px;margin:0;min-width:0;overflow-wrap:anywhere}.top button{flex:none;width:46px;background:none;color:var(--muted);font-size:18px;margin-right:-12px}
 .box{border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}.box:focus-within{border-color:var(--accent)}.box textarea{display:block;width:100%;height:116px;border:0;background:none;padding:12px;resize:none;outline:0}.box div{display:flex;justify-content:flex-end}.box button{width:auto;background:none;color:var(--accent);padding:0 14px}
+#wfiles{flex-direction:column;gap:6px;padding:0 8px;max-height:168px;overflow:auto}#wfiles:empty{display:none!important}#wfiles .att{justify-content:flex-start;align-items:center;gap:10px;flex:none}.att span{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.att small{display:block;font-size:13px;font-weight:400;color:var(--muted);white-space:normal}.att .thumb{flex:none}.att button{flex:none;color:var(--muted)}.att .again{color:var(--accent)}
 #wrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}#wrow label{font-size:14px;color:var(--muted);min-width:0}#wrow select{appearance:none;-webkit-appearance:none;width:100%;margin-top:4px;padding:0 32px 0 12px;font-size:16px;color:var(--fg);background:var(--bg) linear-gradient(45deg,transparent 50%,var(--muted) 50%) right 19px center/6px 6px no-repeat;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(-45deg,transparent 50%,var(--muted) 50%);background-position:right 19px center,right 13px center}#wrow select:disabled{opacity:.45}#wrow option{background:var(--card);color:var(--fg)}
 #wrow.hot select{border-color:var(--accent);background-color:color-mix(in srgb,var(--accent) 14%,var(--card));font-weight:600}#whint{min-height:20px;margin:8px 0 10px;font-size:14px;color:var(--muted)}
 .two{display:flex;gap:8px;margin:8px 0}.two button{padding:11px 4px;white-space:nowrap}
 input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+#find{width:100%;flex:none;min-height:44px;margin-bottom:8px;padding:8px 12px;font-size:16px}
 .list{border:1px solid var(--line);border-radius:10px;flex:1 1 0;height:0;min-height:96px;overflow:auto}
 .list button{background:transparent;color:var(--fg);font-weight:400;text-align:left;border-radius:0;border-bottom:1px solid var(--line)}
 .list button:last-child{border-bottom:0}.list p{color:var(--muted);margin:0;padding:12px}
@@ -70,7 +72,7 @@ document.documentElement.dataset.theme = theme;
 </script></head><body>
 <div id="head"><h1>Tap2Term</h1><button id="theme"></button></div><p class="sub" id="who">Connecting…</p>
 <div class="card" id="start"><div id="favs"></div>
-<div class="crumb" id="crumb"></div><div class="list" id="dirs"></div>
+<div class="crumb" id="crumb"></div><input id="find" type="search" aria-label="Find a folder" placeholder="Find a folder" enterkeyhint="go" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><div class="list" id="dirs"></div>
 <div class="two" id="row"><button class="ghost" id="up">↑ Up</button><button class="ghost" id="mk">+ Folder</button><button class="ghost" id="key" disabled>+ Key</button><button class="ghost" id="fopen" disabled>Files</button></div>
 <div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto;padding:11px">Create</button></div>
 <div class="split" id="gobox"></div><div class="msg" id="msg" role="status"></div></div>
@@ -99,9 +101,9 @@ document.documentElement.dataset.theme = theme;
 <div id="fone" hidden><h2 id="fname"></h2><img id="fbig" alt=""><a class="open" id="fget">Save to the phone</a><div class="two"><button class="ghost" id="fshare">Share</button><button class="ghost" id="fback">Back</button></div></div>
 <button class="ghost" id="fclose" style="margin-top:8px">Close</button></div>
 <div id="with" hidden><div class="top"><h2 id="wtitle"></h2><button id="wclose" aria-label="Close">✕</button></div>
-<div class="box"><textarea id="wprompt" aria-label="First prompt" placeholder="First prompt (empty: Claude waits for you)"></textarea><div><button id="wclear" hidden>Clear</button><button id="wpaste">Paste</button></div></div>
+<div class="box"><textarea id="wprompt" aria-label="First prompt" placeholder="First prompt (empty: Claude waits for you)"></textarea><div id="wfiles"></div><div><button id="wclear" hidden>Clear</button><button id="wadd">+ Photo or file</button><button id="wpaste">Paste</button></div></div>
 <div id="wrow"><label>Model<select id="wmodel"></select></label><label>Effort<select id="weffort"></select></label></div>
-<p id="whint" role="status"></p><button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div></div>
+<input id="winput" type="file" multiple hidden><p id="whint" role="status"></p><button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div></div>
 <div id="update" hidden><h2 id="utitle"></h2><p>Installs the signed release from GitHub on the computer and restarts t2t. Running sessions carry on.</p>
 <a class="open" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">What’s new</a><button id="ugo">Update now</button><div class="msg" id="umsg" role="status"></div>
 <div class="two"><button class="ghost" id="uclose">Close</button></div></div>
@@ -127,11 +129,27 @@ async function browse(path) {
   const link = (label, p) => { const a = el('a', label, e => { e.preventDefault(); browse(p); }); a.href = '#'; return a; };
   crumb.replaceChildren(link('~', ''));
   parts.forEach((x, i) => crumb.append(' / ', link(x, parts.slice(0, i + 1).join('/'))));
-  list.replaceChildren(...cur.dirs.map(n => el('button', n, () => browse((cur.path ? cur.path + '/' : '') + n))));
-  if (!cur.dirs.length) list.append(el('p', 'No folders in here'));
-  list.scrollTop = 0; $('up').disabled = cur.parent === null; $('key').disabled = $('fopen').disabled = false;
+  $('find').value = ''; drawDirs(); $('up').disabled = cur.parent === null; $('key').disabled = $('fopen').disabled = false;
   drawStarts();
 }
+// The field above the list narrows it down at once; folders further down come from the computer a moment later.
+let looking = null;
+function drawDirs(deep) {
+  const text = $('find').value.trim().toLowerCase(), list = $('dirs'), row = n => el('button', n.split('/').join(' / '), () => browse((cur.path ? cur.path + '/' : '') + n));
+  const all = [...cur.dirs.filter(n => n.toLowerCase().includes(text)), ...(deep ? deep.dirs : [])], wait = text.length > 1 && !deep;
+  list.replaceChildren(...all.map(row)); list.scrollTop = 0;
+  if (wait) list.append(el('p', 'Searching further down…')); else if (deep && deep.more) list.append(el('p', 'There may be more: type more letters'));
+  else if (!all.length) list.append(el('p', text ? 'No folder with that name' : 'No folders in here'));
+}
+$('find').oninput = () => {
+  if (!cur) return;
+  clearTimeout(looking); drawDirs(); const at = cur, text = $('find').value; if (text.trim().length < 2) return;
+  looking = setTimeout(async () => {
+    let d; try { d = await call('find?path=' + encodeURIComponent(at.path) + '&text=' + encodeURIComponent(text)); } catch (e) { d = {dirs: []}; say(e.message, true); }
+    if (cur === at && $('find').value === text) drawDirs(d);
+  }, 250);
+};
+$('find').onkeydown = e => { const b = $('dirs').querySelector('button'); if (e.key === 'Enter' && !e.isComposing && $('find').value.trim() && b) { $('find').blur(); b.click(); } };
 // Start buttons: a tap starts, the arrow or a long press opens the choice of prompt and model. This phone remembers the model
 // of each folder, and the effort of each model.
 const MODELS = {F: 'Fable', O: 'Opus', S: 'Sonnet', H: 'Haiku'}, EFFORTS = {l: 'low', m: 'medium', h: 'high', x: 'xhigh', u: 'max'};
@@ -174,29 +192,75 @@ function drawWith() {
   promptChanged();
 }
 function promptChanged() {      // the model matters most when Claude starts to work at once
-  const has = !!$('wprompt').value.trim(); $('wrow').classList.toggle('hot', has); $('wclear').hidden = !has;
-  $('whint').textContent = !has ? '' : 'Claude starts working at once, with ' + (modelOf(target.path) ? 'this model.' : 'the model from your settings.');
+  const has = !!$('wprompt').value.trim() || !!attached.length, wait = attached.some(x => !x.id); $('wrow').classList.toggle('hot', has); $('wclear').hidden = !has;
+  $('wgo').disabled = wait;
+  $('whint').textContent = !has ? '' : attached.some(x => x.error) ? 'Try the file again or remove it.' : wait ? 'Uploading…' : 'Claude starts working at once, with ' + (modelOf(target.path) ? 'this model.' : 'the model from your settings.');
 }
 $('wmodel').onchange = () => { if ($('wmodel').value) picked[target.path] = $('wmodel').value; else delete picked[target.path]; keepPicks(); drawStarts(); drawWith(); };
 $('weffort').onchange = () => { efforts[modelOf(target.path)] = $('weffort').value; keepPicks(); drawStarts(); drawWith(); };
 $('wprompt').oninput = promptChanged;
-$('wclear').onclick = () => { $('wprompt').value = ''; promptChanged(); };
+$('wclear').onclick = () => { $('wprompt').value = ''; detach(attached); };
+// Pictures and files for the prompt go to the computer as soon as they are chosen.
+let attached = [];
+function detach(gone) { attached = attached.filter(x => !gone.includes(x)); for (const x of gone) if (x.shown) URL.revokeObjectURL(x.shown); drawAttached(); }
+function drawAttached() {
+  $('wfiles').replaceChildren(...attached.map(x => {
+    const row = el('div'), text = el('span', x.name), pic = el(x.shown ? 'img' : 'span', x.shown ? '' : x.name.includes('.') ? x.name.split('.').pop().slice(0, 4).toUpperCase() : ''), off = el('button', '✕', () => detach([x]));
+    row.className = 'att'; pic.className = 'thumb'; if (x.shown) { pic.src = x.shown; pic.alt = ''; }
+    x.note = el('small', x.error || size(x.blob.size)); if (x.error) x.note.className = 'no'; text.append(x.note); row.append(pic, text);
+    if (x.error) { const b = el('button', 'Again', () => sendAttached(x)); b.className = 'again'; row.append(b); }
+    off.setAttribute('aria-label', 'Remove ' + x.name); row.append(off); return row;
+  })); if (target) promptChanged();
+}
+async function sendAttached(x) {
+  x.error = ''; drawAttached();
+  try { x.id = (await send(x, 'attach?name=' + encodeURIComponent(x.name))).id; } catch (e) { x.error = e.message; }
+  drawAttached();
+}
+async function readable(b) {      // Claude cannot read an iPhone's HEIC, but the iPhone can turn it into a JPEG
+  if (!/^image\/hei[cf]/.test(b.type) && !/\.hei[cf]$/i.test(b.name || '')) return b;
+  try {
+    const p = await createImageBitmap(b), c = el('canvas'); c.width = p.width; c.height = p.height; c.getContext('2d').drawImage(p, 0, 0);
+    return new File([await new Promise((ok, no) => c.toBlob(j => j ? ok(j) : no(), 'image/jpeg', .9))], (b.name || 'photo').replace(/\.hei[cf]$/i, '') + '.jpg', {type: 'image/jpeg'});
+  } catch (e) { return b; }
+}
+async function attach(list) {
+  const big = list.filter(b => b.size > 52428800), fine = list.filter(b => b.size <= 52428800), room = 10 - attached.length;
+  $('wmsg').textContent = big.length ? 'Too big, 50 MB at most: ' + big.map(b => b.name).join(', ') : fine.length > room ? 'Ten files at most' : '';
+  const add = fine.slice(0, room).map((b, i) => ({blob: b, name: nameOf(b, i)})); attached.push(...add); drawAttached();
+  for (const x of add) {
+    x.blob = await readable(x.blob); if (x.blob.name) x.name = nameOf(x.blob, 0);
+    if (/^image\/(png|jpeg|gif|webp)$/.test(x.blob.type)) x.shown = URL.createObjectURL(x.blob);
+    if (attached.includes(x)) await sendAttached(x);
+  }
+}
+$('wadd').onclick = () => $('winput').click();
+$('winput').onchange = () => { const f = [...$('winput').files]; $('winput').value = ''; attach(f); };
+$('wprompt').onpaste = e => { const f = [...e.clipboardData.files]; if (f.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); attach(f); } };
 $('wpaste').onclick = async () => {
-  let t; try { t = await navigator.clipboard.readText(); } catch (e) { $('wmsg').textContent = 'Hold the field and choose Paste'; return; }
+  let t = ''; const pics = [];
+  try {
+    if (!navigator.clipboard.read) t = await navigator.clipboard.readText();
+    else for (const item of await navigator.clipboard.read()) {      // copied text may come with a picture of itself, so text goes first
+      const p = item.types.find(x => x.startsWith('image/'));
+      if (item.types.includes('text/plain')) t += await (await item.getType('text/plain')).text(); else if (p) pics.push(await item.getType(p));
+    }
+  } catch (e) { $('wmsg').textContent = 'Hold the field and choose Paste'; return; }
+  if (!t && pics.length) return attach(pics);
   const f = $('wprompt'); $('wmsg').textContent = t.length + f.value.length > 30000 ? 'Too long: 30000 letters at most' : t ? '' : 'The clipboard is empty';
   if (t && t.length + f.value.length <= 30000) f.value = f.value.trim() ? f.value.replace(/\s+$/, '') + '\n\n' + t : t;
   promptChanged();
 };
-$('wgo').onclick = () => { const p = target.path, prompt = $('wprompt').value; $('sheet').close(); start(p, false, prompt); };
+$('wgo').onclick = () => { const p = target.path, prompt = $('wprompt').value, files = attached.map(x => x.id); $('sheet').close(); start(p, false, prompt, files); };
 $('wclose').onclick = () => $('sheet').close();
-async function start(path, trust, prompt = '') {
+async function start(path, trust, prompt = '', files = []) {
   if (busy) return;
   busy = true; drawStarts();
   say('Starting… this takes about 10 seconds');
   try {
-    const s = await call('session', {path, trust, model: modelOf(path) + effortOf(modelOf(path)), prompt}), a = el('a', 'Open ' + s.name);
-    a.href = s.url; say(''); if (prompt) $('wprompt').value = ''; $('msg').append(a); location.href = s.url;
-  } catch (e) { say(e.message, true); if (e.untrusted) { const b = el('button', 'Trust it and start', () => start(path, true, prompt)); b.style.marginTop = '8px'; $('msg').append(b); } }
+    const s = await call('session', {path, trust, model: modelOf(path) + effortOf(modelOf(path)), prompt, files}), a = el('a', 'Open ' + s.name);
+    a.href = s.url; say(''); if (prompt || files.length) { $('wprompt').value = ''; detach(attached.filter(x => files.includes(x.id))); } $('msg').append(a); location.href = s.url;
+  } catch (e) { say(e.message, true); if (e.untrusted) { const b = el('button', 'Trust it and start', () => start(path, true, prompt, files)); b.style.marginTop = '8px'; $('msg').append(b); } }
   busy = false; drawStarts();
 }
 $('up').onclick = () => cur && cur.parent !== null && browse(cur.parent);
@@ -385,9 +449,10 @@ function drawSends() {
 const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, n >> 10) + ' KB';
 function label() { $('fsave').hidden = !sends.length; $('fsave').textContent = sends.length && sends.every(x => x.replace) ? 'Replace' : sends.length > 1 ? 'Save ' + sends.length + ' files' : 'Save here'; }
 const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); };
+const nameOf = (b, i) => b.name && b.name !== 'image.png' ? b.name : 'picture-' + stamp() + (i ? '-' + (i + 1) : '') + '.' + (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/\+.*/, '');
 function addBlobs(list) {
   const big = list.filter(b => b.size > here.max); list = list.filter(b => b.size <= here.max);
-  sends.push(...list.map((b, i) => ({blob: b, name: b.name && b.name !== 'image.png' ? b.name : 'picture-' + stamp() + (i ? '-' + (i + 1) : '') + '.' + (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/\+.*/, '')})));
+  sends.push(...list.map((b, i) => ({blob: b, name: nameOf(b, i)})));
   fsay(big.length ? 'Too big, ' + size(here.max) + ' at most: ' + big.map(b => b.name).join(', ') : '', true); drawSends();
 }
 function addLink(text) {
@@ -411,8 +476,9 @@ $('fpaste').onclick = async () => {
 $('flink').onpaste = e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); addBlobs(f); } else if (addLink(e.clipboardData.getData('text'))) e.preventDefault(); };
 $('flink').onkeydown = e => { if (e.key === 'Enter' && !addLink($('flink').value)) fsay('That is not a link', true); };
 $('flink').onchange = () => { if ($('flink').value) addLink($('flink').value); };
-const upload = (x, path) => new Promise((ok, no) => {      // fetch() cannot tell how far it is
-  const r = new XMLHttpRequest(); r.open('POST', 'upload?path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(x.name) + (x.replace ? '&replace=1' : ''));
+const upload = (x, path) => send(x, 'upload?path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(x.name) + (x.replace ? '&replace=1' : ''));
+const send = (x, to) => new Promise((ok, no) => {      // fetch() cannot tell how far it is
+  const r = new XMLHttpRequest(); r.open('POST', to);
   r.setRequestHeader('X-Tap2Term', '1'); r.setRequestHeader('Content-Type', 'application/octet-stream');
   r.upload.onprogress = e => { if (e.total) x.note.textContent = Math.round(100 * e.loaded / e.total) + ' %'; };
   r.onerror = () => no(new Error('The connection broke off'));

@@ -32,13 +32,14 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.2"        # .github/release.sh makes the release
+VERSION = "1.3"        # .github/release.sh makes the release
 SITE = "https://t2t.olaf-klein.de"
 RELEASES = "https://api.github.com/repos/monkeytower-internet-agency/tap2term/releases/latest"
 SOURCE = "https://github.com/monkeytower-internet-agency/tap2term.git"
@@ -359,7 +360,7 @@ def terminal_for(cfg: dict):
 
 # --- sessions -------------------------------------------------------------------------------
 
-def claude_command(cfg: dict, name: str, model: str = "", prompt: Path | None = None) -> str:
+def claude_command(cfg: dict, name: str, model: str = "", prompt: Path | None = None, files: list[Path] = ()) -> str:
     binary = shutil.which(os.path.expanduser(cfg["claude"]))
     if not binary:
         raise Problem("claude is not on the service's PATH: set \"claude\" in the config to its full path")
@@ -369,6 +370,8 @@ def claude_command(cfg: dict, name: str, model: str = "", prompt: Path | None = 
         argv += ["--permission-mode", cfg["permissions"]]
     if model:                               # after claude_args: the last one counts
         argv += ["--model", MODELS[model[0]]] + (["--effort", EFFORTS[model[1]]] if model[1:] else [])
+    if files:                               # they are outside the project, where Claude would ask before it reads them again
+        argv += ["--allowedTools", *(f"Read(/{f})" for f in files)]
     if prompt:                              # not on the command line: it may have many lines, and shells keep a history
         argv = [sys.executable, "-I", str(HERE / "tap2term.py"), "with-prompt", str(prompt), *argv]
     return shlex.join(argv)
@@ -394,8 +397,9 @@ def trust_question(screen: str) -> tuple[str | None, str]:
     return (chosen[-1] if end and chosen else ""), after
 
 
-def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False, model: str = "", prompt: str = "") -> dict:
-    """Start Claude in `folder`. `trust` answers yes when Claude asks whether to trust it."""
+def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False, model: str = "", prompt: str = "",
+                  files: list[Path] = ()) -> dict:
+    """Start Claude in `folder`. `trust` answers yes when Claude asks whether to trust it. The prompt names the `files`."""
     terminal = terminal or terminal_for(cfg)
     name = f"{folder.name or 'home'} {time.strftime('%H:%M')}"
     note, target = None, None
@@ -406,7 +410,7 @@ def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False, m
             note = Path(path)
             with open(fd, "w", encoding="utf-8") as f:
                 f.write(prompt)
-        target = terminal.open(folder, name, claude_command(cfg, name, model, note))
+        target = terminal.open(folder, name, claude_command(cfg, name, model, note, files))
         while time.monotonic() < deadline:
             time.sleep(0.5)
             screen = terminal.screen(target)
@@ -744,6 +748,10 @@ def containers() -> list[tuple[str, str]]:
 
 # --- folders --------------------------------------------------------------------------------
 
+FIND_S, FIND_DEPTH, FIND_MOST = 1.5, 6, 50
+NOT_SEARCHED = {"node_modules", "bower_components", "__pycache__", "venv", "site-packages", "vendor", "target", "Pods"}
+
+
 class Folders:
     """Everything below root, without hidden folders, symlinks resolved before the check."""
 
@@ -771,6 +779,28 @@ class Folders:
             raise Problem(f"cannot list this folder: {e.strerror}") from None
         names = [n for n in names if self.get(self.rel(p / n)) is not None] if len(names) < 500 else names
         return {"path": self.rel(p), "parent": None if p == self.root else self.rel(p.parent), "dirs": names}
+
+    def find(self, p: Path, text: str) -> dict:
+        """Folders further down with `text` in their name, the nearest first. Leaves out the ones directly in `p`: the page has those."""
+        text, found, level, end = text.strip().lower(), [], [p], time.monotonic() + FIND_S
+        for depth in range(FIND_DEPTH if text else 0):
+            below = []
+            for folder in level:
+                if time.monotonic() > end:
+                    return {"dirs": found, "more": True}
+                try:
+                    with os.scandir(folder) as entries:
+                        names = sorted((e.name for e in entries if e.is_dir(follow_symlinks=False)
+                                        and not e.name.startswith(".") and e.name not in NOT_SEARCHED), key=str.lower)
+                except OSError:
+                    continue
+                below += [folder / n for n in names]
+                if depth:
+                    found += [(folder / n).relative_to(p).as_posix() for n in names if text in n.lower()]
+                if len(found) > FIND_MOST:
+                    return {"dirs": found[:FIND_MOST], "more": True}
+            level = below
+        return {"dirs": found, "more": False}
 
 
 # --- keys -----------------------------------------------------------------------------------
@@ -1021,6 +1051,7 @@ class Keys:
 # Files from the phone, the clipboard or a link into a folder, and a folder's files to the phone.
 
 MAX_FILE, SHOWN_FILES, LINK_S = 50 << 20, 200, 120
+MAX_ATTACHED, ATTACHED_DAYS, ATTACHED_ID = 10, 30, re.compile(r"[0-9a-f]{16}")
 PICTURES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
             ".avif": "image/avif", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 # Never listed, never handed out. Hidden files are left out as well, and so is every file with a private key at its start.
@@ -1147,6 +1178,60 @@ class Files:
             return 409, {"error": str(e), "ask": ["replace"]}
         finally:
             conn.close()
+
+
+class Attached:
+    """Pictures and files for a first prompt. They wait outside the project, so that they never end up in git, each in a folder of its own."""
+
+    def __init__(self, files: Files, place: Path | None = None):
+        self.files = files
+        self.place = place or Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser() / "tap2term" / "attached"
+
+    def add(self, name: object, chunks) -> tuple[int, dict]:
+        self.tidy()
+        key = os.urandom(8).hex()
+        folder = self.place / key
+        try:
+            self.place.mkdir(mode=0o700, parents=True, exist_ok=True)
+            folder.mkdir(mode=0o700)
+        except OSError as e:
+            raise Problem(f"cannot save the file: {e.strerror}") from None
+        try:
+            made = self.files.store(folder, self.plain(name), chunks, False)
+        except Problem:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return 201, {"id": key, **made}
+
+    @staticmethod
+    def plain(name: object) -> str:
+        """A name that needs no quotes in a prompt."""
+        name = unicodedata.normalize("NFKD", name if isinstance(name, str) else "").encode("ascii", "ignore").decode()
+        stem, dot, end = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip(".-").rpartition(".")
+        return f"{stem[:80]}.{end[:10]}" if dot else end[:80] or "file"
+
+    def paths(self, keys: object) -> list[Path] | None:
+        """The files with these ids, or None if one of them is not there."""
+        if not isinstance(keys, list) or len(keys) > MAX_ATTACHED:
+            return None
+        out = []
+        for key in keys:
+            if not isinstance(key, str) or not ATTACHED_ID.fullmatch(key) or not (self.place / key).is_dir():
+                return None
+            found = [f for f in (self.place / key).iterdir() if not f.name.startswith(".")]
+            if len(found) != 1:
+                return None
+            out += found
+        return out
+
+    def tidy(self) -> None:
+        old = time.time() - ATTACHED_DAYS * 86400
+        try:
+            for folder in self.place.iterdir():
+                if ATTACHED_ID.fullmatch(folder.name) and not folder.is_symlink() and folder.stat().st_mtime < old:
+                    shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            pass                                    # nothing there yet
 
 
 def link_chunks(r):
@@ -1527,6 +1612,7 @@ class App:
         self.cfg, self.terminal = cfg, terminal or terminal_for(cfg)
         self.folders, self.titles = Folders(cfg["root"]), Titles(self.terminal)
         self.keys, self.files = Keys(self.folders), Files(self.folders)
+        self.attached = Attached(self.files)
         self.updates = Updates(cfg["updates"])
         self.buttons = {b["id"]: b for b in cfg["buttons"]}
         self.last, self.lock, self.whois_cache = {}, threading.Lock(), {}
@@ -1571,7 +1657,8 @@ class App:
                              "cooldown": self.cooldown(b["id"], BUTTON_COOLDOWN_S),
                              **self.login_state(b)} for b in self.cfg["buttons"]]}
 
-    def start(self, rel: object, trust: bool = False, model: object = None, prompt: object = None) -> tuple[int, dict]:
+    def start(self, rel: object, trust: bool = False, model: object = None, prompt: object = None,
+              attached: object = None) -> tuple[int, dict]:
         folder, model, prompt = self.folders.get(rel), model or "", prompt or ""
         if folder is None:
             return 404, {"error": "no such folder"}
@@ -1585,11 +1672,16 @@ class App:
             prompt.encode()
         except UnicodeEncodeError:
             return 400, {"error": "the prompt has broken letters in it"}
+        files = self.attached.paths(attached or [])
+        if files is None:
+            return 400, {"error": "an attached file is not there any more: add it again"}
+        if files:                               # Claude reads what stands behind an @ before it answers
+            prompt = f"{prompt}\n\nAttached: ".lstrip() + " ".join(f'@"{f}"' if " " in str(f) else f"@{f}" for f in files)
         wait = self.cooldown(":start", START_COOLDOWN_S, take=True)
         if wait:
             return 429, {"error": f"just started one, try again in {wait} s"}
         try:
-            made = start_session(self.cfg, folder, self.terminal, trust, model, prompt)
+            made = start_session(self.cfg, folder, self.terminal, trust, model, prompt, files)
         except Untrusted as e:
             with self.lock:
                 self.last.pop(":start", None)       # the answer may come at once
@@ -1717,7 +1809,7 @@ def handler(app: App):
             for k, v in {"Content-Type": ctype, "Content-Length": str(len(body)), "Cache-Control": "no-store",
                          "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
                          "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                         "connect-src 'self'; manifest-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'"}.items():
+                         "connect-src 'self'; manifest-src 'self'; img-src 'self' blob:; form-action 'none'; base-uri 'none'"}.items():
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
@@ -1736,6 +1828,9 @@ def handler(app: App):
                 query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
                 if url.path == "/file":
                     return self.hand_out(query.get("path", ""), query.get("name"))
+                if url.path == "/find":
+                    p = app.folders.get(query.get("path", ""))
+                    return self.reply(404, {"error": "no such folder"}) if p is None else self.reply(200, app.folders.find(p, query.get("text", "")))
                 if url.path in ("/dirs", "/keys", "/files"):
                     p, show = app.folders.get(query.get("path", "")), {"/dirs": app.folders.listing, "/keys": app.keys.look, "/files": app.files.look}[url.path]
                     return self.reply(404, {"error": "no such folder"}) if p is None else self.reply(200, show(p))
@@ -1769,7 +1864,7 @@ def handler(app: App):
                     pass                            # the phone went away
                 self.close_connection = True
 
-        def upload(self, user: str, query: str) -> None:
+        def upload(self, user: str, path: str, query: str) -> None:
             q = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
             size = self.headers.get("Content-Length") or ""
             if not size.isdigit() or int(size) > MAX_FILE:
@@ -1787,7 +1882,8 @@ def handler(app: App):
                     left -= len(chunk)
                     yield chunk
             try:
-                code, body = app.files.upload(q.get("path", ""), q.get("name"), chunks(), q.get("replace") == "1")
+                code, body = app.attached.add(q.get("name"), chunks()) if path == "/attach" else \
+                    app.files.upload(q.get("path", ""), q.get("name"), chunks(), q.get("replace") == "1")
             except Problem as e:
                 code, body = 500, {"error": str(e)}
             try:
@@ -1795,7 +1891,7 @@ def handler(app: App):
                     pass
             except OSError:
                 self.close_connection = True
-            print(f"{user} /upload {q.get('path', '')!r}: {code} {body.get('error', '')}", flush=True)
+            print(f"{user} {path} {q.get('path', '')!r}: {code} {body.get('error', '')}", flush=True)
             return self.reply(code, body)
 
         def do_POST(self):
@@ -1806,8 +1902,8 @@ def handler(app: App):
             if self.headers.get("Origin") not in app.cfg["origins"] or self.headers.get("X-Tap2Term") != "1":
                 return self.reply(403, {"error": f"open the page at {app.cfg['origins'][0]}"})
             url = urllib.parse.urlsplit(self.path)
-            if url.path == "/upload":
-                return self.upload(user, url.query)
+            if url.path in ("/upload", "/attach"):
+                return self.upload(user, url.path, url.query)
             try:
                 size = int(self.headers.get("Content-Length") or 0)
                 most = MAX_PROMPT * 12 + 1000 if self.path == "/session" else MAX_BODY       # JSON writes one emoji as 12 letters
@@ -1818,7 +1914,7 @@ def handler(app: App):
                 return self.reply(400, {"error": "bad request"})
             try:
                 if self.path == "/session":
-                    code, body = app.start(data.get("path"), data.get("trust") is True, data.get("model"), data.get("prompt"))
+                    code, body = app.start(data.get("path"), data.get("trust") is True, data.get("model"), data.get("prompt"), data.get("files"))
                 elif self.path == "/mkdir":
                     code, body = app.mkdir(data.get("path"), data.get("name"))
                 elif self.path == "/key":

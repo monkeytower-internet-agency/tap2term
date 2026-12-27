@@ -53,6 +53,7 @@ class Server(unittest.TestCase):
             "buttons": [{"id": "api", "label": "Restart API", "command": [sys.executable, "-c", f"open({str(self.ran)!r}, 'w')"]}]}
         self.term = FakeTerminal()
         self.app = t.App(cfg, self.term)
+        self.app.attached.place = self.root / ".state/attached"
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), t.handler(self.app))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -110,6 +111,20 @@ class Web(Server):
             self.assertEqual(self.call("/session", {"path": bad})[0], 404)
         self.assertEqual(self.call("/dirs?path=")[1]["dirs"], ["code"])
         self.assertEqual(self.term.opened, [])
+
+    def test_find(self):
+        for d in ("code/app/web/Dashboard", "code/dash", "code/app/node_modules/dash", "code/app/.git/dash", "code/app/a/b/c/dash-deep"):
+            (self.root / d).mkdir(parents=True)
+        (self.root / "code/app/dash.txt").write_text("")
+        (self.root / "code/app/dash-link").symlink_to("/")
+        self.assertEqual(self.call("/find?path=code&text=DASH")[1], {"dirs": ["app/web/Dashboard", "app/a/b/c/dash-deep"], "more": False})
+        self.assertEqual(self.call("/find?path=code&text=%20")[1]["dirs"], [])
+        for bad in ("..", ".ssh", "out"):
+            self.assertEqual(self.call(f"/find?path={bad}&text=a")[0], 404)
+        with mock.patch.object(t, "FIND_MOST", 1):
+            self.assertEqual(self.call("/find?path=code&text=dash")[1], {"dirs": ["app/web/Dashboard"], "more": True})
+        with mock.patch.object(t, "FIND_S", -1):
+            self.assertEqual(self.call("/find?path=code&text=dash")[1], {"dirs": [], "more": True})
 
     def test_mkdir(self):
         self.assertEqual(self.call("/mkdir", {"path": "code", "name": "new one"})[1], {"path": "code/new one"})
