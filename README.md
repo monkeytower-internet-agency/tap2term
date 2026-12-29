@@ -97,6 +97,17 @@ A tap on **Start in …** starts at once. The arrow next to it, or a long press 
 The phone remembers the model for each folder, and the button shows it, for example **Opus · high**. The choice holds for the session you
 start and changes no settings on the computer; you can still switch the model in the session.
 
+## Start from a link
+
+A link can open this choice with everything filled in, for example from a page where Claude lists the next tasks:
+
+```text
+https://<your t2t address>/#start=Projects/shop&model=opus&effort=high&prompt=Fix%20the%20checkout
+```
+
+`start` is the folder, seen from `root`. The rest is optional. You can change the text, the model and the effort, and nothing starts before you tap
+**Start**. The choice from a link is not remembered, and the prompt stays in the browser: it is in no server log.
+
 ## Find a folder
 
 Type a part of the name into **Find a folder** above the list. The list gets shorter while you type. From two letters on, t2t also looks up to six levels
