@@ -251,6 +251,19 @@ $('wpaste').onclick = async () => {
   if (t && t.length + f.value.length <= 30000) f.value = f.value.trim() ? f.value.replace(/\s+$/, '') + '\n\n' + t : t;
   promptChanged();
 };
+// A link can fill the choice in: #start=Projects/shop&model=opus&effort=high&prompt=… It never starts anything, that takes a tap here.
+// What it sets is not remembered. The part after # stays in the browser, so the prompt is in no server log.
+let linked = '';
+function fromLink() {
+  const q = new URLSearchParams(location.hash.slice(1)), path = (q.get('start') || '').replace(/^~?\/+|\/+$/g, ''), text = (q.get('prompt') || '').slice(0, 30000);
+  if (!q.has('start')) return false;
+  history.replaceState(null, '', location.pathname);
+  const key = (list, name) => Object.keys(list).find(k => list[k].toLowerCase() === (name || '').toLowerCase()) || '', m = key(MODELS, q.get('model')), e = key(EFFORTS, q.get('effort')), f = $('wprompt');
+  if (m) { picked[path] = m; if (e) efforts[m] = e; }
+  f.value = f.value.trim() && f.value !== linked ? (f.value.replace(/\s+$/, '') + '\n\n' + text).slice(0, 30000) : text; linked = f.value;
+  browse(path); openWith(path.split('/').at(-1) || 'home folder', path); return true;
+}
+window.onhashchange = () => { if (!first && !login) fromLink(); };
 $('wgo').onclick = () => { const p = target.path, prompt = $('wprompt').value, files = attached.map(x => x.id); $('sheet').close(); start(p, false, prompt, files); };
 $('wclose').onclick = () => $('sheet').close();
 async function start(path, trust, prompt = '', files = []) {
@@ -583,7 +596,7 @@ async function refresh() {
     const mine = login && !checking && d.buttons.find(b => b.id === login.id);
     if (mine && mine.waits && !mine.link) { if (mine.result === 'ok') loggedIn(mine.account); else { notes[mine.id] = mine.result || 'this login has ended, start again'; closeLogin(); refresh(); } }
     if (mine && mine.waits && mine.link) again(2000);
-    if (first) { first = false; favorites = d.favorites; drawStarts(); browse(d.start_dir);
+    if (first) { first = false; favorites = d.favorites; drawStarts(); if (!login && fromLink()) return; browse(d.start_dir);
       let k = null; try { k = JSON.parse(sessionStorage.getItem('key')); } catch (e) {}
       if (k && !login) openKeys(k.path, k); }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }
