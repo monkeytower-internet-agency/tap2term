@@ -9,6 +9,9 @@
       "path": "~/Projects/my-app"
     }
   ],
+  "colors": {
+    "~/Projects/my-app": "purple"
+  },
   "buttons": [
     {
       "id": "restart-api",

@@ -39,7 +39,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.3"        # .github/release.sh makes the release
+VERSION = "1.4"        # .github/release.sh makes the release
 SITE = "https://t2t.olaf-klein.de"
 RELEASES = "https://api.github.com/repos/monkeytower-internet-agency/tap2term/releases/latest"
 SOURCE = "https://github.com/monkeytower-internet-agency/tap2term.git"
@@ -63,9 +63,10 @@ PERMISSIONS = {
 MODELS = {"F": "fable", "O": "opus", "S": "sonnet", "H": "haiku"}
 EFFORTS = {"l": "low", "m": "medium", "h": "high", "x": "xhigh", "u": "max"}
 MODEL = re.compile(r"[FOSH][lmhxu]?")
+COLORS = ("red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink")       # what /color knows
 DEFAULTS = {
     "terminal": "herdr-space", "permissions": "settings", "claude": "claude", "claude_args": [], "trust_folders": False,
-    "root": "~", "start_dir": "~", "favorites": [], "buttons": [],
+    "root": "~", "start_dir": "~", "favorites": [], "colors": {}, "buttons": [],
     "allowed_users": [], "origins": [], "auth": "serve", "trusted_proxies": [],
     "bind": "127.0.0.1", "port": 5722, "updates": True,
 }
@@ -210,6 +211,8 @@ def config_problems(given: object) -> list[str]:
         if cfg[key] not in tuple(choices):
             out.append(f"{key} must be one of: {', '.join(choices)}")
     out += [f"{key} must be true or false" for key in ("trust_folders", "updates") if not isinstance(cfg[key], bool)]
+    if not isinstance(cfg["colors"], dict) or not all(c in COLORS for c in cfg["colors"].values()):
+        out.append(f"colors must give folders one of these: {', '.join(COLORS)}, e.g. {{\"~/Projects/shop\": \"red\"}}")
     if not cfg["allowed_users"]:
         out.append("allowed_users is empty: nobody could use the page")
     if not cfg["origins"]:
@@ -291,6 +294,9 @@ class Herdr:
     def key(self, target: str, name: str) -> None:
         run(["herdr", "--session", "default", "pane", "send-keys", target, name.lower()])
 
+    def type(self, target: str, text: str) -> None:
+        run(["herdr", "--session", "default", "pane", "send-text", target, text])
+
     def close(self, target: str) -> None:
         run(["herdr", "--session", "default", "pane", "close", target])
 
@@ -340,6 +346,9 @@ class Tmux:
 
     def key(self, target: str, name: str) -> None:
         run(["tmux", "send-keys", "-t", target, name])
+
+    def type(self, target: str, text: str) -> None:
+        run(["tmux", "send-keys", "-t", target, "-l", text])
 
     def close(self, target: str) -> None:
         run(["tmux", "kill-pane", "-t", target])
@@ -397,9 +406,27 @@ def trust_question(screen: str) -> tuple[str | None, str]:
     return (chosen[-1] if end and chosen else ""), after
 
 
+def color_of(cfg: dict, folder: Path) -> str:
+    """The color the config gives this folder."""
+    return next((c for f, c in cfg["colors"].items() if Path(f).expanduser().resolve() == folder), "")
+
+
+def set_color(terminal, target: str, color: str, screen: str) -> None:
+    """Claude has no option for the color, so type /color. It works at once, also while Claude is busy with the first prompt."""
+    if re.search(r"enter to (?:confirm|select)|esc to cancel", trust_question(screen)[1], re.I):
+        return                              # Enter would answer a question
+    try:
+        terminal.type(target, f"/color {color}")
+        time.sleep(0.3)                     # Enter at once would count as part of a paste
+        terminal.key(target, "Enter")
+    except Problem as e:                    # the session is fine without it
+        print(f"no color: {e}", file=sys.stderr, flush=True)
+
+
 def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False, model: str = "", prompt: str = "",
-                  files: list[Path] = ()) -> dict:
-    """Start Claude in `folder`. `trust` answers yes when Claude asks whether to trust it. The prompt names the `files`."""
+                  files: list[Path] = (), color: str | None = None) -> dict:
+    """Start Claude in `folder`. `trust` answers yes when Claude asks whether to trust it. The prompt names the `files`.
+    Without a `color` the config decides, "" is none."""
     terminal = terminal or terminal_for(cfg)
     name = f"{folder.name or 'home'} {time.strftime('%H:%M')}"
     note, target = None, None
@@ -416,6 +443,9 @@ def start_session(cfg: dict, folder: Path, terminal=None, trust: bool = False, m
             screen = terminal.screen(target)
             links = [x for x in LINK.findall(screen) if x not in prompt]        # Claude shows the prompt too
             if links:
+                color = color_of(cfg, folder) if color is None else color
+                if color:
+                    set_color(terminal, target, color, screen)
                 return {"url": links[-1], "name": name, "target": target, "folder": str(folder)}
             chosen, after = trust_question(screen)
             if chosen is not None and not answered:
@@ -1653,17 +1683,20 @@ class App:
         favorites = [{"label": f.get("label") or Path(f["path"]).name, "path": rel(f["path"])} for f in self.cfg["favorites"]]
         return {"user": user, "version": VERSION, "update": self.updates.available(), "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
                 "favorites": [f for f in favorites if f["path"] is not None],
+                "colors": {p: c for p, c in ((rel(f), c) for f, c in self.cfg["colors"].items()) if p is not None},
                 "buttons": [{"id": b["id"], "label": b.get("label") or b["id"], "up": is_up(b),
                              "cooldown": self.cooldown(b["id"], BUTTON_COOLDOWN_S),
                              **self.login_state(b)} for b in self.cfg["buttons"]]}
 
     def start(self, rel: object, trust: bool = False, model: object = None, prompt: object = None,
-              attached: object = None) -> tuple[int, dict]:
+              attached: object = None, color: object = None) -> tuple[int, dict]:
         folder, model, prompt = self.folders.get(rel), model or "", prompt or ""
         if folder is None:
             return 404, {"error": "no such folder"}
         if not isinstance(model, str) or model and not MODEL.fullmatch(model):
             return 400, {"error": "no such model"}
+        if color not in (None, "", *COLORS):
+            return 400, {"error": "no such color"}
         if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT:
             return 400, {"error": f"the prompt is too long: {MAX_PROMPT} letters at most"}
         # no control characters: a terminal could take them for keys
@@ -1681,7 +1714,7 @@ class App:
         if wait:
             return 429, {"error": f"just started one, try again in {wait} s"}
         try:
-            made = start_session(self.cfg, folder, self.terminal, trust, model, prompt, files)
+            made = start_session(self.cfg, folder, self.terminal, trust, model, prompt, files, color)
         except Untrusted as e:
             with self.lock:
                 self.last.pop(":start", None)       # the answer may come at once
@@ -1914,7 +1947,8 @@ def handler(app: App):
                 return self.reply(400, {"error": "bad request"})
             try:
                 if self.path == "/session":
-                    code, body = app.start(data.get("path"), data.get("trust") is True, data.get("model"), data.get("prompt"), data.get("files"))
+                    code, body = app.start(data.get("path"), data.get("trust") is True, data.get("model"), data.get("prompt"), data.get("files"),
+                                           data.get("color"))
                 elif self.path == "/mkdir":
                     code, body = app.mkdir(data.get("path"), data.get("name"))
                 elif self.path == "/key":

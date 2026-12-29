@@ -72,6 +72,7 @@ choose "Add to home screen": the icon is called **t2t**.
 | `terminal` | `herdr-space`, `herdr-tab`, `tmux-session`, `tmux-window` |
 | `permissions` | `settings`, `manual`, `auto`, `bypassPermissions` |
 | `favorites` | folders with a button of their own |
+| `colors` | the session color of a folder until you pick another one on the phone, e.g. `{"~/Projects/shop": "red"}` |
 | `start_dir`, `root` | where the folder list opens, and the folder it can never leave (default: your home folder) |
 | `buttons` | restart buttons and your own, see below |
 | `trust_folders` | `true`: always trust a new folder instead of asking on the phone (default: `false`) |
@@ -93,8 +94,9 @@ A tap on **Start in …** starts at once. The arrow next to it, or a long press 
   them after 30 days, the next time you attach something. To put a file into the project, use [Files](#files).
 - **Model:** Fable, Opus, Sonnet or Haiku, always the newest version. **Default** uses your Claude Code settings.
 - **Effort:** low, medium, high, xhigh or max. t2t remembers the last effort of each model, like Claude Code does.
+- **Color:** the session starts with this color, as if you had typed `/color red`. Red, orange, yellow, green, cyan, blue, purple, pink or none.
 
-The phone remembers the model for each folder, and the button shows it, for example **Opus · high**. The choice holds for the session you
+The phone remembers the model and the color for each folder, and the button shows them, for example a red dot and **Opus · high**. The choice holds for the session you
 start and changes no settings on the computer; you can still switch the model in the session.
 
 ## Start from a link
@@ -102,10 +104,10 @@ start and changes no settings on the computer; you can still switch the model in
 A link can open this choice with everything filled in, for example from a page where Claude lists the next tasks:
 
 ```text
-https://<your t2t address>/#start=Projects/shop&model=opus&effort=high&prompt=Fix%20the%20checkout
+https://<your t2t address>/#start=Projects/shop&model=opus&effort=high&color=red&prompt=Fix%20the%20checkout
 ```
 
-`start` is the folder, seen from `root`. The rest is optional. You can change the text, the model and the effort, and nothing starts before you tap
+`start` is the folder, seen from `root`. The rest is optional. You can change the text, the model, the effort and the color, and nothing starts before you tap
 **Start**. The choice from a link is not remembered, and the prompt stays in the browser: it is in no server log.
 
 ## Find a folder
