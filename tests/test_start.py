@@ -53,6 +53,34 @@ class Start(Server):
             self.assertEqual(self.start(model=model)[0], 400, model)
         self.assertEqual(self.term.opened, [])
 
+    def test_color(self):
+        app = str(self.root / "code/app")
+        for given, color, want in (({}, "red", "red"), ({}, None, None), ({app: "purple"}, None, "purple"), ({app: "purple"}, "blue", "blue"),
+                                   ({app: "purple"}, "", None), ({str(self.root): "purple"}, None, None)):
+            self.app.cfg["colors"] = given
+            self.term.typed.clear()
+            self.assertEqual(self.start(color=color, prompt="hello")[0], 201)
+            self.assertEqual(self.term.typed, [f"/color {want}", "<Enter>"] if want else [])
+
+    def test_the_color_never_gets_in_the_way(self):
+        for color in ("Red", "red\n", "black", 7, ["red"], {"a": 1}):
+            self.assertEqual(self.start(color=color)[0], 400, color)
+        self.assertEqual(self.term.opened, [])
+        self.term.text = f"/remote-control is active {LINK}\nWhich one?\nEnter to select · Esc to cancel"
+        self.assertEqual(self.start(color="red")[0], 201)
+        self.assertEqual(self.term.typed, [])           # Enter would have answered
+        self.term.text = f"/remote-control is active {LINK}"
+        with mock.patch.object(self.term, "type", side_effect=t.Problem("gone")):
+            self.assertEqual(self.start(color="red")[0], 201)
+
+    def test_colors_in_the_config(self):
+        self.app.cfg["colors"] = {str(self.root / "code/app"): "red", "/nope": "blue"}
+        self.assertEqual(self.call("/status")[1]["colors"], {"code/app": "red"})
+        base = {"allowed_users": [ME], "origins": [ORIGIN]}
+        self.assertEqual(t.config_problems(base | {"colors": {"~/x": "pink"}}), [])
+        for bad in ({"~/x": "black"}, {"~/x": ["red"]}, ["red"], None):
+            self.assertEqual(len(t.config_problems(base | {"colors": bad})), 1, bad)
+
     def test_the_prompt_arrives_as_it_is(self):
         for prompt in ("/autopilot landr-x1", "-p looks like an option", "It's \"$(touch /tmp/no)\" `x` $HOME\n\nzwei Zeilen, ä 👩‍💻\tTab", "x" * t.MAX_PROMPT):
             self.assertEqual(self.start(prompt=prompt, model="Oh")[0], 201)

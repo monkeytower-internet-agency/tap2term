@@ -19,6 +19,9 @@ button,input,textarea,select{font:inherit;min-height:46px;border-radius:10px}
 button{width:100%;font-weight:600;padding:11px;border:0;background:var(--accent);color:var(--on);cursor:pointer}
 button:disabled{opacity:.5}button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
 #favs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}#favs button{padding:8px}.split{display:flex;min-width:0}.split .main{flex:1;min-width:0;width:auto;border-radius:10px 0 0 10px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}.split .more{flex:none;width:46px;padding:0;border-radius:0 10px 10px 0;border-left:1px solid color-mix(in srgb,var(--on) 35%,transparent)}
+#wcolors{display:grid;grid-template-columns:repeat(9,1fr);margin-top:12px}#wcolors span{grid-column:1/-1;font-size:14px;color:var(--muted)}#wcolors button{min-height:44px;padding:0;background:none;display:grid;place-items:center}
+#wcolors i,.split i{display:block;width:26px;height:26px;border-radius:50%;background:var(--c)}#wcolors .none i{background:linear-gradient(135deg,transparent 46%,var(--muted) 46% 54%,transparent 54%);border:1.5px solid var(--muted)}#wcolors [aria-checked=true] i{outline:2.5px solid var(--fg);outline-offset:2.5px}
+.split i{display:inline-block;width:13px;height:13px;margin-right:8px;border:1.5px solid var(--on)}
 .split small{display:block;font-size:13px;line-height:1.3;opacity:.85}
 .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.top h2{font-size:17px;margin:0;min-width:0;overflow-wrap:anywhere}.top button{flex:none;width:46px;background:none;color:var(--muted);font-size:18px;margin-right:-12px}
 .box{border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}.box:focus-within{border-color:var(--accent)}.box textarea{display:block;width:100%;height:116px;border:0;background:none;padding:12px;resize:none;outline:0}.box div{display:flex;justify-content:flex-end}.box button{width:auto;background:none;color:var(--accent);padding:0 14px}
@@ -103,6 +106,7 @@ document.documentElement.dataset.theme = theme;
 <div id="with" hidden><div class="top"><h2 id="wtitle"></h2><button id="wclose" aria-label="Close">✕</button></div>
 <div class="box"><textarea id="wprompt" aria-label="First prompt" placeholder="First prompt (empty: Claude waits for you)"></textarea><div id="wfiles"></div><div><button id="wclear" hidden>Clear</button><button id="wadd">+ Photo or file</button><button id="wpaste">Paste</button></div></div>
 <div id="wrow"><label>Model<select id="wmodel"></select></label><label>Effort<select id="weffort"></select></label></div>
+<div id="wcolors" role="radiogroup" aria-labelledby="wcolor"></div>
 <input id="winput" type="file" multiple hidden><p id="whint" role="status"></p><button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div></div>
 <div id="update" hidden><h2 id="utitle"></h2><p>Installs the signed release from GitHub on the computer and restarts t2t. Running sessions carry on.</p>
 <a class="open" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">What’s new</a><button id="ugo">Update now</button><div class="msg" id="umsg" role="status"></div>
@@ -151,21 +155,24 @@ $('find').oninput = () => {
 };
 $('find').onkeydown = e => { const b = $('dirs').querySelector('button'); if (e.key === 'Enter' && !e.isComposing && $('find').value.trim() && b) { $('find').blur(); b.click(); } };
 // Start buttons: a tap starts, the arrow or a long press opens the choice of prompt and model. This phone remembers the model
-// of each folder, and the effort of each model.
+// and the color of each folder, and the effort of each model. A color from the config counts until another one is picked here.
 const MODELS = {F: 'Fable', O: 'Opus', S: 'Sonnet', H: 'Haiku'}, EFFORTS = {l: 'low', m: 'medium', h: 'high', x: 'xhigh', u: 'max'};
-let picked = {}, efforts = {}, favorites = [], target = null;
+const COLORS = {'': '', red: '#e5484d', orange: '#f0802b', yellow: '#e8b90c', green: '#36a852', cyan: '#12a5b8', blue: '#3b7de8', purple: '#9159d9', pink: '#e25aa5'};
+let picked = {}, efforts = {}, colors = {}, given = {}, favorites = [], target = null;
 try {
-  picked = JSON.parse(localStorage.getItem('models')) || {}; efforts = JSON.parse(localStorage.getItem('efforts')) || {};
+  picked = JSON.parse(localStorage.getItem('models')) || {}; efforts = JSON.parse(localStorage.getItem('efforts')) || {}; colors = JSON.parse(localStorage.getItem('colors')) || {};
   for (const p in picked) { const [m, e] = String(picked[p]); picked[p] = m; if (e && !(m in efforts)) efforts[m] = e; }     // 1.1 kept "Oh" for a folder
 } catch (e) {}
-const keepPicks = () => { try { localStorage.setItem('models', JSON.stringify(picked)); localStorage.setItem('efforts', JSON.stringify(efforts)); } catch (e) {} };
+const keepPicks = () => { try { localStorage.setItem('models', JSON.stringify(picked)); localStorage.setItem('efforts', JSON.stringify(efforts)); localStorage.setItem('colors', JSON.stringify(colors)); } catch (e) {} };
 const modelOf = path => MODELS[picked[path]] ? picked[path] : '', effortOf = m => EFFORTS[efforts[m]] ? efforts[m] : '';
+const colorOf = path => { const c = colors[path] ?? given[path]; return COLORS[c] ? c : ''; };
 const modelName = m => MODELS[m] + (effortOf(m) ? ' · ' + EFFORTS[effortOf(m)] : '');
 function starter(box, label, path) {
   const m = modelOf(path), b = el('button', 'Start in ' + label), more = el('button', '▾', () => openWith(label, path));
   let timer = null, held = false;
   const stop = () => { clearTimeout(timer); timer = null; };
   b.className = 'main'; b.disabled = busy; more.className = 'more'; more.disabled = busy; more.setAttribute('aria-label', 'Prompt and model for ' + label);
+  if (colorOf(path)) { const dot = el('i'); dot.style.setProperty('--c', COLORS[colorOf(path)]); b.prepend(dot); }
   if (m) b.append(el('small', modelName(m)));
   b.onpointerdown = e => { held = false; stop(); if (e.button) return; const x = e.clientX, y = e.clientY;
     timer = setTimeout(() => { held = true; stop(); openWith(label, path); }, 500);
@@ -189,7 +196,15 @@ function drawWith() {
   $('wtitle').textContent = 'Start in ' + target.label;
   fill($('wmodel'), [['', 'Default'], ...Object.keys(MODELS).map(k => [k, k === m ? MODELS[k] : modelName(k)])], m);
   fill($('weffort'), m ? [['', 'as in settings'], ...Object.entries(EFFORTS)] : [['', '–']], m && effortOf(m)); $('weffort').disabled = !m;
+  drawColors();
   promptChanged();
+}
+function drawColors() {
+  const on = colorOf(target.path), title = el('span', 'Color' + (on ? ': ' + on : '')); title.id = 'wcolor';
+  $('wcolors').replaceChildren(title, ...Object.entries(COLORS).map(([c, look]) => {
+    const b = el('button', '', () => { colors[target.path] = c; keepPicks(); drawStarts(); drawColors(); $('wcolors').querySelector('[aria-checked=true]').focus(); });
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', c === on); b.setAttribute('aria-label', c || 'no color'); if (!c) b.className = 'none'; b.append(el('i')); b.style.setProperty('--c', look); return b;
+  }));
 }
 function promptChanged() {      // the model matters most when Claude starts to work at once
   const has = !!$('wprompt').value.trim() || !!attached.length, wait = attached.some(x => !x.id); $('wrow').classList.toggle('hot', has); $('wclear').hidden = !has;
@@ -251,14 +266,15 @@ $('wpaste').onclick = async () => {
   if (t && t.length + f.value.length <= 30000) f.value = f.value.trim() ? f.value.replace(/\s+$/, '') + '\n\n' + t : t;
   promptChanged();
 };
-// A link can fill the choice in: #start=Projects/shop&model=opus&effort=high&prompt=… It never starts anything, that takes a tap here.
+// A link can fill the choice in: #start=Projects/shop&model=opus&effort=high&color=red&prompt=… It never starts anything, that takes a tap here.
 // What it sets is not remembered. The part after # stays in the browser, so the prompt is in no server log.
 let linked = '';
 function fromLink() {
   const q = new URLSearchParams(location.hash.slice(1)), path = (q.get('start') || '').replace(/^~?\/+|\/+$/g, ''), text = (q.get('prompt') || '').slice(0, 30000);
   if (!q.has('start')) return false;
   history.replaceState(null, '', location.pathname);
-  const key = (list, name) => Object.keys(list).find(k => list[k].toLowerCase() === (name || '').toLowerCase()) || '', m = key(MODELS, q.get('model')), e = key(EFFORTS, q.get('effort')), f = $('wprompt');
+  const key = (list, name) => Object.keys(list).find(k => list[k].toLowerCase() === (name || '').toLowerCase()) || '', m = key(MODELS, q.get('model')), e = key(EFFORTS, q.get('effort')), f = $('wprompt'), c = (q.get('color') || '').toLowerCase();
+  if (COLORS[c]) colors[path] = c;
   if (m) { picked[path] = m; if (e) efforts[m] = e; }
   f.value = f.value.trim() && f.value !== linked ? (f.value.replace(/\s+$/, '') + '\n\n' + text).slice(0, 30000) : text; linked = f.value;
   browse(path); openWith(path.split('/').at(-1) || 'home folder', path); return true;
@@ -271,7 +287,7 @@ async function start(path, trust, prompt = '', files = []) {
   busy = true; drawStarts();
   say('Starting… this takes about 10 seconds');
   try {
-    const s = await call('session', {path, trust, model: modelOf(path) + effortOf(modelOf(path)), prompt, files}), a = el('a', 'Open ' + s.name);
+    const s = await call('session', {path, trust, model: modelOf(path) + effortOf(modelOf(path)), color: colorOf(path), prompt, files}), a = el('a', 'Open ' + s.name);
     a.href = s.url; say(''); if (prompt || files.length) { $('wprompt').value = ''; detach(attached.filter(x => files.includes(x.id))); } $('msg').append(a); location.href = s.url;
   } catch (e) { say(e.message, true); if (e.untrusted) { const b = el('button', 'Trust it and start', () => start(path, true, prompt, files)); b.style.marginTop = '8px'; $('msg').append(b); } }
   busy = false; drawStarts();
@@ -596,7 +612,7 @@ async function refresh() {
     const mine = login && !checking && d.buttons.find(b => b.id === login.id);
     if (mine && mine.waits && !mine.link) { if (mine.result === 'ok') loggedIn(mine.account); else { notes[mine.id] = mine.result || 'this login has ended, start again'; closeLogin(); refresh(); } }
     if (mine && mine.waits && mine.link) again(2000);
-    if (first) { first = false; favorites = d.favorites; drawStarts(); if (!login && fromLink()) return; browse(d.start_dir);
+    if (first) { first = false; favorites = d.favorites; given = d.colors || {}; drawStarts(); if (!login && fromLink()) return; browse(d.start_dir);
       let k = null; try { k = JSON.parse(sessionStorage.getItem('key')); } catch (e) {}
       if (k && !login) openKeys(k.path, k); }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }

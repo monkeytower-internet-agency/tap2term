@@ -19,7 +19,7 @@ LINK = "https://claude.ai/code/session_ABC123"
 
 class FakeTerminal:
     def __init__(self, screen=f"/remote-control is active {LINK}"):
-        self.text, self.opened, self.closed = screen, [], []
+        self.text, self.opened, self.closed, self.typed = screen, [], [], []
 
     def open(self, folder, name, command):
         self.opened.append((folder, name, command))
@@ -27,6 +27,12 @@ class FakeTerminal:
 
     def screen(self, target):
         return self.text
+
+    def type(self, target, text):
+        self.typed.append(text)
+
+    def key(self, target, name):
+        self.typed.append(f"<{name}>")
 
     def close(self, target):
         self.closed.append(target)
