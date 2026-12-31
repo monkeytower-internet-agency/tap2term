@@ -50,6 +50,8 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 .tiles small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tiles small.note{white-space:normal}#ldevice{font:700 28px ui-monospace,monospace;letter-spacing:2px;text-align:center;margin-bottom:10px;user-select:all}#login .go{margin-bottom:8px}
 #login h2{font-size:17px;margin:0 0 4px}#login p{margin:0 0 10px;color:var(--muted);font-size:14px}
 #login a.open{display:block;text-align:center;padding:11px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
+/* far from the button above it: a thumb that slips must not open the page again */
+#lpart:not([hidden]){margin-bottom:36px}#lcode{width:100%;margin-bottom:10px}#lgo{min-height:56px}
 #lok{color:var(--ok);font-weight:600;font-size:18px;text-align:center;padding:16px 0}
 #keys h2{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}#keys p{margin:0 0 10px;color:var(--muted);font-size:14px}#keys label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 #keys input,#keys select,#keys textarea{width:100%}#kname,#kvalue{font-family:ui-monospace,monospace}#kvalue{display:block;height:72px;resize:none;overflow-wrap:anywhere}#kvalue.hide{-webkit-text-security:disc}
@@ -83,9 +85,9 @@ document.documentElement.dataset.theme = theme;
 <p id="foot"><a id="help" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">Help and what’s new</a><button id="newer" class="ghost" hidden></button></p>
 <dialog id="sheet" aria-label="Services"><button id="grip" aria-label="Close"></button>
 <div id="login" hidden><div id="lform"><h2 id="ltitle"></h2><p id="lhow"></p><div id="ldevice" hidden></div>
-<div class="two" id="lcopyrow" hidden><button class="ghost" id="lcopy">Copy the code</button></div><a class="open" id="lopen" target="_blank" hidden></a>
-<div id="lpart"><div class="two"><input id="lcode" aria-label="Code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="ghost" id="lpaste" style="width:auto;padding:11px">Paste</button></div>
-<button id="lgo">Log in</button></div><div class="two"><button class="ghost" id="lcancel">Cancel</button></div></div>
+<div class="two" id="lcopyrow" hidden><button class="ghost" id="lcopy">Copy the code</button></div>
+<div id="lpart"><input id="lcode" aria-label="Code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button id="lgo">Paste and log in</button></div>
+<a class="open" id="lopen" target="_blank" hidden></a><div class="two"><button class="ghost" id="lcancel">Cancel</button></div></div>
 <div id="lok" role="status" hidden></div><div class="msg" id="lmsg" role="status"></div></div>
 <div id="keys" hidden><div id="kform"><h2 id="ktitle"></h2><p>Goes straight into the file on the computer, not through the chat. This page cannot read keys back.</p>
 <div id="kfiles"><label for="kfile">File</label><select id="kfile"></select></div>
@@ -97,17 +99,17 @@ document.documentElement.dataset.theme = theme;
 <button id="krestart" class="ghost">Restart a server</button><div class="two"><button class="ghost" id="kmore">Add another</button><button class="ghost" id="kclear">Clear clipboard</button></div></div>
 <div class="msg" id="kmsg" role="status"></div><div class="two"><button class="ghost" id="kback">Close</button></div></div>
 <div id="files" hidden><div id="flist"><h2 id="ftitle"></h2>
-<h3>To the computer</h3><div class="two"><button class="ghost" id="fpick">Choose files</button><button class="ghost" id="fpaste">Paste</button></div>
-<input id="flink" type="url" aria-label="Link to a file" placeholder="or a link: https://…" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><input id="finput" type="file" multiple hidden>
+<h3>To the computer</h3><div class="two"><button class="ghost" id="fphoto">Photos</button><button class="ghost" id="fpick">Files</button><button class="ghost" id="fpaste">Paste</button></div>
+<input id="flink" type="url" aria-label="Link to a file" placeholder="or a link: https://…" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><input id="finput" type="file" multiple hidden><input id="fphotos" type="file" accept="image/*" multiple hidden>
 <div id="fsend"></div><button id="fsave" hidden>Save</button><div class="msg" id="fmsg" role="status"></div>
 <h3>To the phone</h3><div id="fhere"></div></div>
 <div id="fone" hidden><h2 id="fname"></h2><img id="fbig" alt=""><a class="open" id="fget">Save to the phone</a><div class="two"><button class="ghost" id="fshare">Share</button><button class="ghost" id="fback">Back</button></div></div>
 <button class="ghost" id="fclose" style="margin-top:8px">Close</button></div>
 <div id="with" hidden><div class="top"><h2 id="wtitle"></h2><button id="wclose" aria-label="Close">✕</button></div>
-<div class="box"><textarea id="wprompt" aria-label="First prompt" placeholder="First prompt (empty: Claude waits for you)"></textarea><div id="wfiles"></div><div><button id="wclear" hidden>Clear</button><button id="wadd">+ Photo or file</button><button id="wpaste">Paste</button></div></div>
+<div class="box"><textarea id="wprompt" aria-label="First prompt" placeholder="First prompt (empty: Claude waits for you)"></textarea><div id="wfiles"></div><div><button id="wclear" hidden>Clear</button><button id="wphoto">+ Photo</button><button id="wadd">+ File</button><button id="wpaste">Paste</button></div></div>
 <div id="wrow"><label>Model<select id="wmodel"></select></label><label>Effort<select id="weffort"></select></label></div>
 <div id="wcolors" role="radiogroup" aria-labelledby="wcolor"></div>
-<input id="winput" type="file" multiple hidden><p id="whint" role="status"></p><button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div></div>
+<input id="winput" type="file" multiple hidden><input id="wphotos" type="file" accept="image/*" multiple hidden><p id="whint" role="status"></p><button id="wgo">Start</button><div class="msg" id="wmsg" role="status"></div></div>
 <div id="update" hidden><h2 id="utitle"></h2><p>Installs the signed release from GitHub on the computer and restarts t2t. Running sessions carry on.</p>
 <a class="open" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">What’s new</a><button id="ugo">Update now</button><div class="msg" id="umsg" role="status"></div>
 <div class="two"><button class="ghost" id="uclose">Close</button></div></div>
@@ -249,8 +251,11 @@ async function attach(list) {
     if (attached.includes(x)) await sendAttached(x);
   }
 }
-$('wadd').onclick = () => $('winput').click();
-$('winput').onchange = () => { const f = [...$('winput').files]; $('winput').value = ''; attach(f); };
+// Android shows the photo library only to a field that takes nothing but pictures.
+for (const [button, input] of [['wphoto', 'wphotos'], ['wadd', 'winput']]) {
+  $(button).onclick = () => $(input).click();
+  $(input).onchange = () => { const f = [...$(input).files]; $(input).value = ''; attach(f); };
+}
 $('wprompt').onpaste = e => { const f = [...e.clipboardData.files]; if (f.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); attach(f); } };
 $('wpaste').onclick = async () => {
   let t = ''; const pics = [];
@@ -313,6 +318,7 @@ function showLogin(b, d) {
   $('lhow').textContent = !d ? '' : device ? 'Approve on the ' + b.site + ' page. If this code is not filled in there, enter it. You can open the page again after signing in. This closes by itself.' :
     b.callback ? 'Sign in on the ' + b.site + ' page. At the end the browser cannot open a page: that is right. Copy its address (http://localhost…) and come back here.' :
     'Sign in on the ' + b.site + ' page, copy the code it shows, then come back here.';
+  if (d && !b.waits && mayRead) $('lhow').textContent += ' t2t pastes it by itself.';
   if (d && b.waits && !device) $('lhow').textContent = 'Choose the accounts on the ' + b.site + ' page. This closes by itself.';
   $('lcopyrow').hidden = !device; $('lcopy').textContent = 'Copy the code'; $('ldevice').hidden = !device; $('ldevice').textContent = device || ''; $('lpart').hidden = !d || b.waits;
   $('lopen').textContent = 'Open the ' + b.site + ' page';
@@ -320,7 +326,7 @@ function showLogin(b, d) {
 }
 $('lcopy').onclick = () => navigator.clipboard.writeText($('ldevice').textContent).then(() => { $('lcopy').textContent = 'Copied'; }, () => lsay('Hold the code to copy it', true));
 function closeLogin() {
-  login = null; $('login').hidden = true; $('lcode').value = ''; lsay('');
+  login = null; $('login').hidden = true; $('lcode').value = ''; lgoSays(); lsay('');
   if (tab) { try { tab.close(); } catch (e) {} tab = null; }
 }
 function loggedIn(who) {
@@ -340,7 +346,7 @@ async function startLogin(b, way) {
 async function sendCode() {
   const code = $('lcode').value.trim();
   if (!login || checking || !code) return;
-  checking = true; $('lgo').disabled = true; lsay('Checking…');
+  checking = true; spend(code); $('lgo').disabled = true; lsay('Checking…');
   try {
     const d = await call('login/' + login.id + '/code', {code});
     loggedIn(d.account);
@@ -351,19 +357,42 @@ async function sendCode() {
   }
   $('lgo').disabled = false;
 }
-$('lgo').onclick = sendCode;
-$('lcode').onkeydown = e => { if (e.key === 'Enter') sendCode(); };
-$('lcode').onpaste = () => setTimeout(sendCode, 0);
-$('lpaste').onclick = async () => {
-  try { $('lcode').value = (await navigator.clipboard.readText()).trim(); } catch (e) { return lsay('Hold the field and choose Paste', true); }
+const lgoSays = () => { $('lgo').textContent = $('lcode').value.trim() ? 'Log in' : 'Paste and log in'; };
+$('lcode').oninput = lgoSays;
+$('lgo').onclick = async () => {
+  if (!$('lcode').value.trim()) {
+    try { $('lcode').value = (await navigator.clipboard.readText()).trim(); } catch (e) { return lsay('Hold the field and choose Paste', true); }
+    askRead(); lgoSays(); if (!$('lcode').value) return lsay('The clipboard is empty', true);
+  }
   sendCode();
 };
+$('lcode').onkeydown = e => { if (e.key === 'Enter') sendCode(); };
+$('lcode').onpaste = () => setTimeout(sendCode, 0);
 $('lcancel').onclick = async () => {
   if (checking) return;
   const id = login.id; checking = true;
   try { await call('login/' + id + '/cancel', {}); closeLogin(); } catch (e) { lsay(e.message, true); }
   checking = false;
 };
+// Back from the other page with the code or key copied: it goes in by itself. The browser allows that once a tap on Paste was
+// allowed (Chrome does, Safari never does). A wrong code ends a login, so only what looks like this site's code is sent, and once.
+const CODES = {Google: /^4\/[\w-]{20,}$/, Claude: /^[\w-]{20,}#[\w-]{20,}$/, AWS: /^(c3RhdGU9|Y29kZT)[A-Za-z0-9+/_-]{40,}=*$/, Expo: /^http:\/\/localhost:\d+\/auth\/callback\?\S+$/};
+let mayRead = false, left = false;
+const askRead = async () => { try { mayRead = (await navigator.permissions.query({name: 'clipboard-read'})).state === 'granted'; } catch (e) { mayRead = false; } return mayRead; };
+const trace = t => t.length + ':' + [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);      // enough to know it again, not to read it
+const spend = t => { try { sessionStorage.setItem('spent', trace(t)); } catch (e) {} };
+const isSpent = t => { try { return sessionStorage.getItem('spent') === trace(t); } catch (e) { return false; } };
+async function pasteByItself() {
+  const forLogin = () => login && !checking && !$('lpart').hidden && !$('lcode').value, forKey = () => !login && env && left && !saving && !$('kform').hidden && !$('kvalue').value;
+  if (document.hidden || !forLogin() && !forKey() || !await askRead()) return;
+  let t; try { t = (await navigator.clipboard.readText()).trim(); } catch (e) { return; }      // no focus yet: the focus event comes next
+  if (!t || isSpent(t)) return;
+  if (forLogin()) { if (CODES[login.site] && CODES[login.site].test(t)) { $('lcode').value = t; lgoSays(); sendCode(); } }
+  else if (forKey() && /^\S{16,}$/.test(t) && !/^https?:/i.test(t)) { left = false; $('kvalue').value = t; gotValue(); if (!$('kmsg').textContent) ksay('Pasted from the clipboard, not saved yet.'); }
+}
+window.addEventListener('blur', () => { left = true; }); window.addEventListener('focus', pasteByItself);
+document.addEventListener('visibilitychange', () => { if (document.hidden) left = true; else pasteByItself(); });
+askRead();
 // Keys: one value into a .env file on the computer. The value lives in the field only, and is gone when the sheet closes.
 let env = null, agreed = [], saving = false;
 const ksay = (t, bad) => { $('kmsg').textContent = t; $('kmsg').className = 'msg' + (bad ? ' bad' : ''); };
@@ -410,7 +439,7 @@ $('kname').onblur = () => { if (env) $('kname').value = keyName(true); };
 $('kvalue').oninput = gotValue;
 $('kshow').onclick = () => hideValue(!$('kvalue').classList.contains('hide'));
 $('kpaste').onclick = async () => {
-  try { $('kvalue').value = await navigator.clipboard.readText(); } catch (e) { return ksay('Hold the field and choose Paste', true); }
+  try { $('kvalue').value = await navigator.clipboard.readText(); askRead(); } catch (e) { return ksay('Hold the field and choose Paste', true); }
   gotValue();
 };
 $('ksave').onclick = async () => {
@@ -421,7 +450,7 @@ $('ksave').onclick = async () => {
   saving = true; $('ksave').disabled = true; ksay('Saving…');
   try {
     const d = await call('key', {path: f.path, file: f.file, name, value, yes: agreed});
-    $('kvalue').value = ''; unask(); $('kform').hidden = true; $('kdone').hidden = false;
+    spend(value.trim()); $('kvalue').value = ''; unask(); $('kform').hidden = true; $('kdone').hidden = false;
     $('kok').textContent = '✓ ' + d.name + ' saved in ' + f.label + (d.ends ? ', ends in ' + d.ends : '');
     $('knotes').textContent = d.notes.map(n => n + '.').join(' '); $('krestart').hidden = !$('services').querySelector('[data-does=Restart]'); $('kclear').textContent = 'Clear clipboard';
     try { sessionStorage.removeItem('key'); } catch (e) {}
@@ -490,8 +519,10 @@ function addLink(text) {
   let name = u.pathname.split('/').pop(); try { name = decodeURIComponent(name); } catch (e) {}
   sends.push({link: u.href, name: name.replace(/[/\\]/g, '-').replace(/^\.+/, '') || 'download'}); $('flink').value = ''; fsay(''); drawSends(); return true;
 }
-$('fpick').onclick = () => $('finput').click();
-$('finput').onchange = () => { addBlobs([...$('finput').files]); $('finput').value = ''; };
+for (const [button, input] of [['fphoto', 'fphotos'], ['fpick', 'finput']]) {
+  $(button).onclick = () => $(input).click();
+  $(input).onchange = () => { addBlobs([...$(input).files]); $(input).value = ''; };
+}
 $('fpaste').onclick = async () => {
   try {
     for (const item of await navigator.clipboard.read()) {
@@ -608,13 +639,13 @@ async function refresh() {
     $('who').textContent = d.host + ' · signed in as ' + d.user; services(d.buttons); release(d);
     if (d.buttons.some(b => b.checking)) again(1000);
     const open = d.buttons.find(b => b.link);       // the phone may have reloaded this page while the other one was open
-    if (open && !login && !checking) showLogin(open, open);
+    if (open && !login && !checking) { showLogin(open, open); pasteByItself(); }
     const mine = login && !checking && d.buttons.find(b => b.id === login.id);
     if (mine && mine.waits && !mine.link) { if (mine.result === 'ok') loggedIn(mine.account); else { notes[mine.id] = mine.result || 'this login has ended, start again'; closeLogin(); refresh(); } }
     if (mine && mine.waits && mine.link) again(2000);
     if (first) { first = false; favorites = d.favorites; given = d.colors || {}; drawStarts(); if (!login && fromLink()) return; browse(d.start_dir);
       let k = null; try { k = JSON.parse(sessionStorage.getItem('key')); } catch (e) {}
-      if (k && !login) openKeys(k.path, k); }
+      if (k && !login) { left = true; await openKeys(k.path, k); pasteByItself(); } }
   } catch (e) { $('who').textContent = 'No connection: ' + e.message; }
 }
 refresh(); setInterval(refresh, 5000); document.addEventListener('visibilitychange', refresh);

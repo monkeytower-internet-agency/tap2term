@@ -89,8 +89,8 @@ A tap on **Start in …** starts at once. The arrow next to it, or a long press 
 
 - **First prompt:** type or paste it, for example the one another session wrote for the next ticket, and Claude begins with it. Slash commands
   work too. It is used once; a plain tap on the button never sends it. 30,000 letters at most.
-- **Screenshots and files:** **Paste** also takes a picture from the clipboard, and **+ Photo or file** takes photos or files from the phone, ten at most and 50 MB
-  each. Claude gets them with the prompt. They do not go into the project: they stay in `~/.local/state/tap2term/attached` on the computer, and t2t deletes
+- **Screenshots and files:** **Paste** also takes a picture from the clipboard, and **+ Photo** opens the photo library and **+ File** takes any file from
+  the phone, ten at most and 50 MB each. Claude gets them with the prompt. They do not go into the project: they stay in `~/.local/state/tap2term/attached` on the computer, and t2t deletes
   them after 30 days, the next time you attach something. To put a file into the project, use [Files](#files).
 - **Model:** Fable, Opus, Sonnet or Haiku, always the newest version. **Default** uses your Claude Code settings.
 - **Effort:** low, medium, high, xhigh or max. t2t remembers the last effort of each model, like Claude Code does.
@@ -167,7 +167,8 @@ Logins on the command line expire, and renewing them wants a terminal. These but
 ```
 
 Tap the bar at the bottom of the page: the buttons slide up. The bar names what needs a login. Tap a service, sign in on its
-page, copy the code it shows, go back to t2t and press **Paste**. GitHub and Stripe work the other way round: t2t
+page, copy the code it shows, go back to t2t and press **Paste and log in**. In Chrome, once you have allowed pasting, t2t pastes the
+code by itself when you come back; Safari does not let a page do that. GitHub and Stripe work the other way round: t2t
 shows a code for their page. Expo ends on a page that does not load; copy that page's address and paste it.
 
 - The dot is green while you are logged in. gcloud keeps an access token for up to an hour, so it can turn red that much late.
@@ -203,7 +204,7 @@ project, unless your Claude Code settings forbid it. Vite and Next.js treat a `$
 
 You need a picture from the project on the phone, or a photo from the phone in the project? Go to the folder in t2t and press **Files**.
 
-- **To the computer:** choose photos or files, paste a picture from the clipboard, or give a link and the computer gets the file. You can
+- **To the computer:** choose **Photos** or **Files**, paste a picture from the clipboard, or give a link and the computer gets the file. You can
   change the name before you save. Nothing is replaced without asking.
 - **To the phone:** the files of the folder, newest first, with small previews of pictures. Tap one to save or share it.
 - **50 MB** per file at most.
