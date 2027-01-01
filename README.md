@@ -21,7 +21,7 @@ there is no window with it. The session ran on your computer all along, but with
 | in the Claude app | works | no window, and not in `/resume` |
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
-And there is more on the same page: start in your favourite folders with one tap, [find any other folder](#find-a-folder) by its name, [choose the model and give Claude a first prompt with screenshots](#model-and-first-prompt), [restart your dev servers](#restart-buttons),
+And there is more on the same page: start in your favourite folders with one tap, [find any other folder](#find-a-folder) by its name, [choose the model and give Claude a first prompt with screenshots](#model-and-first-prompt), [start from a link](#start-from-a-link), [restart your dev servers](#restart-buttons),
 [renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe), [put a key into a `.env`](#keys)
 and [move files](#files) between the phone and a project, all from the phone.
 
@@ -101,14 +101,26 @@ start and changes no settings on the computer; you can still switch the model in
 
 ## Start from a link
 
-A link can open this choice with everything filled in, for example from a page where Claude lists the next tasks:
+A link can open this choice with everything filled in. Put one next to each task in a ticket or in your notes, or let Claude end a session
+with a list of the next tasks and a link for each:
 
 ```text
 https://<your t2t address>/#start=Projects/shop&model=opus&effort=high&color=red&prompt=Fix%20the%20checkout
 ```
 
-`start` is the folder, seen from `root`. The rest is optional. You can change the text, the model, the effort and the color, and nothing starts before you tap
-**Start**. The choice from a link is not remembered, and the prompt stays in the browser: it is in no server log.
+| Part | Meaning |
+| :-- | :-- |
+| `start` | the folder, seen from `root` (your home folder, unless you changed it). Only this one is needed |
+| `prompt` | the first prompt, URL-encoded, 30,000 letters at most; the rest is cut off |
+| `model` | `fable`, `opus`, `sonnet` or `haiku` |
+| `effort` | `low`, `medium`, `high`, `xhigh` or `max`; counts only together with `model` |
+| `color` | `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple` or `pink` |
+
+- **Nothing starts before you tap Start.** You can change the text, the model, the effort and the color first. Read the prompt if the link comes from somebody else.
+- What you leave out, or a value t2t does not know, stays as you last chose it on this phone. A prompt you had already typed stays too, and the one from the link goes below it.
+- The phone does not remember the choice from a link. Only if you then change a model, an effort or a color, it keeps what the link had set as well.
+- The part after `#` stays in the browser, so the prompt is in no server log. It goes to your computer when you tap **Start**.
+- The link works wherever your t2t page works: on your devices in your tailnet, for the logins in `allowed_users`.
 
 ## Find a folder
 
