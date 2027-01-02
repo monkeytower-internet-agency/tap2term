@@ -205,6 +205,19 @@ while not os.path.exists(sys.argv[0] + '.approve'):
     time.sleep(0.05)
 os.rename(sys.argv[0] + '.approve', sys.argv[0] + '.ok')
 """
+FAKE_SUPABASE = f"""#!{sys.executable}
+import os, sys
+if 'list' in sys.argv:
+    sys.exit(print('[{{"id": "a", "name": "One"}}, {{"id": "b", "name": "Two"}}]') if os.path.exists(sys.argv[0] + '.ok') else 1)
+if not sys.stdin.isatty():
+    sys.exit('Cannot use automatic login flow inside non-TTY environments.')
+print('Here is your login link, open it in the browser https://supabase.com/dashboard/cli/login?session_id=a&public_key=b\\n', flush=True)
+for _ in range(3):
+    if sys.stdin.readline().strip() == '600dc0de':
+        sys.exit(open(sys.argv[0] + '.ok', 'w').close())
+    print('Error status 404: ', flush=True)
+sys.exit(1)
+"""
 FAKE_EAS = f"""#!{sys.executable}
 import http.server, os, socketserver, sys
 if 'whoami' in sys.argv:
@@ -313,6 +326,21 @@ class OtherLogins(Server):
         # the port in the pasted address does not count
         self.assertEqual(self.call("/login/x/code", {"code": "http://localhost:1/auth/callback?code=good&state=abc"}),
                          (200, {"account": "octo-expo"}))
+
+    def test_supabase_gets_a_terminal(self):
+        self.add("supabase", FAKE_SUPABASE, {"supabase_login": "supabase"})
+        code, body = self.call("/login/x", {})
+        self.assertEqual((code, body["link"]), (201, "https://supabase.com/dashboard/cli/login?session_id=a&public_key=b"))
+        self.assertEqual(self.call("/login/x/code", {"code": "not a code"})[0], 400)
+        self.assertEqual(self.call("/login/x/code", {"code": "600dc0de"}), (200, {"account": "Supabase profile supabase"}))
+        self.assertIsNone(self.app.logins["x"].keyboard)
+        self.assertEqual([a["name"] for a in t.accounts("supabase_login", "supabase")], ["One, Two"])
+
+    def test_supabase_with_a_wrong_code(self):
+        self.add("supabase", FAKE_SUPABASE, {"supabase_login": "supabase"})
+        self.call("/login/x", {})
+        self.assertEqual(self.call("/login/x/code", {"code": "bad0c0de"}), (500, {"error": "supabase refused the login"}))
+        self.assertRaises(t.Problem, t.accounts, "supabase_login", "supabase")
 
     def test_expo_with_a_wrong_address(self):
         self.add("eas", FAKE_EAS, {"expo_login": "octo-expo"})

@@ -22,7 +22,7 @@ there is no window with it. The session ran on your computer all along, but with
 | **with Tap2Term** | **works** | **already open in your terminal** |
 
 And there is more on the same page: start in your favourite folders with one tap, [find any other folder](#find-a-folder) by its name, [choose the model and give Claude a first prompt with screenshots](#model-and-first-prompt), [start from a link](#start-from-a-link), [restart your dev servers](#restart-buttons),
-[renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe), [put a key into a `.env`](#keys)
+[renew logins](#login-buttons) (Claude, GitHub, gcloud, AWS, Expo, Stripe, Supabase), [put a key into a `.env`](#keys)
 and [move files](#files) between the phone and a project, all from the phone.
 
 **You don't need it** if you never go back to the terminal and have no use for the buttons. Then the Claude app is enough.
@@ -172,6 +172,7 @@ Logins on the command line expire, and renewing them wants a terminal. These but
 | `aws_login` | `aws login` (AWS CLI 2.32 or newer) | the AWS profile, often `"default"` |
 | `expo_login` | `eas login` | your Expo user name |
 | `stripe_login` | `stripe login` (Stripe CLI 1.50 or newer) | the CLI's project name, normally `"default"` |
+| `supabase_login` | `supabase login` | the CLI's profile, normally `"supabase"` |
 
 ```json
 {"id": "gcloud", "label": "gcloud", "gcloud_login": "you@example.com"},
@@ -187,13 +188,15 @@ shows a code for their page. Expo ends on a page that does not load; copy that p
 - The button shows which account is in use. Tap it while logged in to renew the login, use another account or log out.
   GitHub and gcloud keep several accounts and log out one at a time. The Stripe CLI logs out of all its accounts at once;
   **Add or remove accounts** opens Stripe's page where you choose which ones it may use.
-- **Log in** expects the account you set and reports another one. For `gcloud_app_login` and `stripe_login` t2t cannot tell.
+- **Log in** expects the account you set and reports another one. For `gcloud_app_login`, `stripe_login` and `supabase_login` t2t cannot tell.
 - The login on the computer waits 15 minutes.
 - **AWS:** the login ends after 12 hours at most. The profile needs a region (`aws configure set region eu-central-1 --profile default`)
   and must not hold access keys. The first login decides which AWS user the profile accepts.
 - **GitHub:** a new login has gh's standard rights. If yours has more, name them: `"scopes": "project,workflow"`.
 - **Expo:** `eas` starts no new login while you are logged in; log out first to change the account.
 - **GitHub** needs gh 2.81 or newer.
+- **Supabase:** the button shows your organizations. The CLI waits only 10 minutes for the code. Each login makes an access token
+  for your whole Supabase account; logging out forgets it on the computer, and you delete it under Account > Access Tokens.
 
 ## Keys
 

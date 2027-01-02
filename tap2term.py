@@ -88,6 +88,7 @@ GOOGLE = {"site": "Google", "link": re.compile(r"(https://accounts\.google\.com/
 # sends the browser to localhost, which fails on a phone: the user pastes that address. `proof`: {} must be logged in then.
 # `accounts` lists who is logged in from what the first `check` command prints. `switch` and `logout` get an account's id
 # for {}; a logout without `one` covers all of them. `other` and `manage` are further logins, offered while logged in.
+# `tries`: the command wants a terminal, and asks that often for the code before it gives up.
 def one_account(name: str | None) -> list[dict]:
     return [{"id": name, "name": name, "active": True}] if name else []
 
@@ -171,6 +172,16 @@ LOGINS = {
         "switch": ["stripe", "switch", "context", "{}", "-p", "{who}"], "logout": ["stripe", "logout", "-p", "{who}"], "again": False,
         "link": re.compile(r"(https://access\.stripe\.com/[^\"\s]+)[\"\s]"),
         "device": re.compile(r'"verification_code": "([^"]+)"'),
+    },
+    "supabase_login": {
+        "site": "Supabase", "label": "Supabase", "name": "Supabase profile {}",
+        "value": NAME_LIKE, "hint": 'the profile in the Supabase CLI, normally "supabase"',
+        "login": ["supabase", "login", "--no-browser", "--profile", "{}"], "tries": 3,
+        "check": [["supabase", "orgs", "list", "--output", "json", "--profile", "{}"]],
+        "accounts": lambda shown: one_account(", ".join(o["name"] for o in json.loads(shown)) or "no organization yet"),
+        "logout": ["supabase", "logout", "--yes", "--profile", "{who}"],
+        "link": re.compile(r"(https://supabase\.com/dashboard/cli/login\?\S+)\s"),
+        "code": re.compile(r"[A-Za-z0-9]{8}"),
     },
 }
 LOGIN_LINK_S, LOGIN_CHECK_S, LOGIN_OPEN_S = 30, 60, 15 * 60
@@ -1487,12 +1498,19 @@ class Login:
         command = [x.format(self.who) for x in self.kind[way]]
         if button.get("scopes"):
             command += ["--scopes", button["scopes"]]
+        self.keyboard, stdin = None, subprocess.DEVNULL if "device" in self.kind else subprocess.PIPE
+        if "tries" in self.kind:
+            self.keyboard, stdin = os.openpty()
         try:
-            self.proc = subprocess.Popen(command, stdin=subprocess.DEVNULL if "device" in self.kind else subprocess.PIPE,
+            self.proc = subprocess.Popen(command, stdin=stdin,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          env=os.environ | {"BROWSER": "none", "NO_COLOR": "1"})      # no window on the computer
         except FileNotFoundError:
+            self.hang_up()
             raise Problem(f"{self.tool} is not installed, or not on the service's PATH") from None
+        finally:
+            if self.keyboard is not None:
+                os.close(stdin)
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
         self.timer = threading.Timer(LOGIN_OPEN_S, self.cancel)
@@ -1542,9 +1560,12 @@ class Login:
         try:
             if self.kind.get("callback"):
                 self.call_back(code)
+            elif self.keyboard is not None:     # the same code for every try, or a wrong one leaves it waiting
+                os.write(self.keyboard, (code + "\n").encode() * self.kind["tries"])
             else:
                 self.proc.stdin.write(code.encode() + b"\n")
-            self.proc.stdin.close()
+            if self.proc.stdin:
+                self.proc.stdin.close()
             self.proc.wait(LOGIN_CHECK_S)
         except OSError:
             pass                            # it ended by itself; its output says why
@@ -1594,6 +1615,12 @@ class Login:
         if self.proc.poll() is None:
             self.proc.kill()
         self.proc.wait()
+        self.hang_up()
+
+    def hang_up(self) -> None:
+        if self.keyboard is not None:
+            os.close(self.keyboard)
+            self.keyboard = None
 
 
 class LoginCheck:
