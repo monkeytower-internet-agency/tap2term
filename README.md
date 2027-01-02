@@ -229,7 +229,7 @@ You need a picture from the project on the phone, or a photo from the phone in t
 
 ## Updates
 
-At the bottom of the page, **Help and what's new** opens the [website](https://t2t.olaf-klein.de/#new). When a newer version is out, a button
+The bottom of the page shows the version you have, with a green dot while it is the latest one. **Help and what's new** opens the [website](https://t2t.olaf-klein.de/#new). When a newer version is out, a button
 appears next to it, for example **Update to 1.1**. It gets the release from GitHub, tries it, and restarts t2t. Your sessions carry on.
 
 - **Signed:** a release is only installed when it carries the signature of the maker's key, which your copy already knows. A stolen GitHub
