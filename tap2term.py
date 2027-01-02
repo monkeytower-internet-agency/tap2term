@@ -1369,6 +1369,11 @@ class Updates:
         found = version_number(self.newest)
         return self.newest if found and found > version_number(VERSION) else None
 
+    def latest(self) -> bool:
+        """Is this the newest release? No while that is not known, so that the page promises nothing."""
+        found = version_number(self.newest) if self.on else None
+        return bool(found) and found <= version_number(VERSION)
+
     def look(self) -> None:
         try:
             ask = urllib.request.Request(RELEASES, headers={"User-Agent": "tap2term", "Accept": "application/vnd.github+json"})
@@ -1708,7 +1713,7 @@ class App:
             p = self.folders.get(os.path.relpath(Path(path).expanduser().resolve(), self.folders.root))
             return None if p is None else self.folders.rel(p)
         favorites = [{"label": f.get("label") or Path(f["path"]).name, "path": rel(f["path"])} for f in self.cfg["favorites"]]
-        return {"user": user, "version": VERSION, "update": self.updates.available(), "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
+        return {"user": user, "version": VERSION, "update": self.updates.available(), "latest": self.updates.latest(), "host": platform.node().split(".")[0], "start_dir": rel(self.cfg["start_dir"]) or "",
                 "favorites": [f for f in favorites if f["path"] is not None],
                 "colors": {p: c for p, c in ((rel(f), c) for f, c in self.cfg["colors"].items()) if p is not None},
                 "buttons": [{"id": b["id"], "label": b.get("label") or b["id"], "up": is_up(b),

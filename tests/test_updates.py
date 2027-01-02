@@ -128,6 +128,7 @@ class Repo(unittest.TestCase):
             GitHub.answer = 200, {"tag_name": tag}
             self.updates.look()
             self.assertEqual(self.updates.available(), want, tag)
+            self.assertEqual(self.updates.latest(), tag in ("v9.0", "v8.9"), tag)     # not when the answer makes no sense
         GitHub.answer = 404, {}
         self.updates.look()
         self.assertIsNone(self.updates.available())
@@ -221,6 +222,7 @@ class Repo(unittest.TestCase):
 class Switched(Server):
     def test_off(self):
         self.assertIsNone(self.call("/status")[1]["update"])
+        self.assertFalse(self.call("/status")[1]["latest"])
         code, body = self.call("/update", {"version": "9.9"})
         self.assertEqual((code, body["error"]), (500, "there is no such update"))
         self.assertIn('updates must be true or false', t.config_problems({"allowed_users": [ME], "origins": [ORIGIN], "updates": "no"}))

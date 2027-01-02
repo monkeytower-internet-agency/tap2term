@@ -63,7 +63,7 @@ input,textarea,select{flex:1;min-width:0;padding:10px;border:1px solid var(--lin
 .thumb{width:44px;height:44px;flex:none;border-radius:6px;object-fit:cover;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted);overflow:hidden}
 #fbig{display:block;max-width:100%;max-height:50dvh;margin:0 auto 10px;border-radius:8px}#files a.open{display:block;text-align:center;padding:11px;border-radius:10px;background:var(--accent);color:var(--on);font-weight:600;text-decoration:none}
 #row button{font-size:15px}@media(max-width:360px){#row{gap:5px}#row button{font-size:13px;padding:11px 2px}}
-#foot{display:flex;align-items:center;justify-content:center;gap:14px;flex:none;margin:6px 0 0;font-size:14px}#foot a{color:var(--accent);padding:6px 4px}#newer{width:auto;min-height:36px;padding:4px 12px}
+#foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 14px;white-space:nowrap;flex:none;margin:6px 0 0;font-size:14px}#foot a{color:var(--accent);padding:6px 4px}#version{color:var(--muted)}#version i:not([hidden]){display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px}#newer{width:auto;min-height:36px;padding:4px 12px}
 #update h2{font-size:17px;margin:0 0 4px}#update p{margin:0 0 10px;color:var(--muted);font-size:14px}#update a.open{display:block;text-align:center;padding:11px;margin-bottom:8px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:600;text-decoration:none}
 .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--card);background:var(--muted);flex:none}.dot.up{background:var(--ok)}.dot.down{background:var(--bad)}
 #head{display:flex;align-items:center;justify-content:space-between}#theme{width:auto;min-height:40px;margin:-6px -8px -6px 0;padding:4px 8px;background:none;color:var(--muted);font-size:14px;font-weight:400}
@@ -82,7 +82,7 @@ document.documentElement.dataset.theme = theme;
 <div class="two" id="mkrow" hidden><input id="mkname" aria-label="Folder name" placeholder="folder name" maxlength="64" autocapitalize="off" autocomplete="off"><button class="ghost" id="mkgo" style="width:auto;padding:11px">Create</button></div>
 <div class="split" id="gobox"></div><div class="msg" id="msg" role="status"></div></div>
 <button id="bar" hidden aria-haspopup="dialog"><span id="dots" aria-hidden="true"></span><b id="sum"></b><span aria-hidden="true">▲</span></button>
-<p id="foot"><a id="help" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">Help and what’s new</a><button id="newer" class="ghost" hidden></button></p>
+<p id="foot"><span id="version" hidden><i hidden></i><span></span></span><a id="help" target="_blank" rel="noopener" href="https://t2t.olaf-klein.de/#new">Help and what’s new</a><button id="newer" class="ghost" hidden></button></p>
 <dialog id="sheet" aria-label="Services"><button id="grip" aria-label="Close"></button>
 <div id="login" hidden><div id="lform"><h2 id="ltitle"></h2><p id="lhow"></p><div id="ldevice" hidden></div>
 <div class="two" id="lcopyrow" hidden><button class="ghost" id="lcopy">Copy the code</button></div>
@@ -565,6 +565,7 @@ const usay = (t, bad) => { $('umsg').textContent = t; $('umsg').className = 'msg
 function release(d) {
   if (version && d.version !== version && (updating || !$('sheet').open)) return location.reload();       // this page belongs to the old version
   version = version || d.version; newer = d.update; $('newer').hidden = !newer; $('newer').textContent = 'Update to ' + newer;
+  $('version').hidden = false; $('version').lastChild.textContent = 'Version ' + version; $('version').firstChild.hidden = !d.latest; $('version').title = d.latest ? 'This is the latest version' : '';
 }
 $('newer').onclick = () => { closeAccount(); usay(''); $('utitle').textContent = 'Version ' + newer + ' is out, you have ' + version; $('update').hidden = false; $('sheet').showModal(); };
 $('uclose').onclick = () => $('sheet').close();
