@@ -376,7 +376,7 @@ $('lcancel').onclick = async () => {
 };
 // Back from the other page with the code or key copied: it goes in by itself. The browser allows that once a tap on Paste was
 // allowed (Chrome does, Safari never does). A wrong code ends a login, so only what looks like this site's code is sent, and once.
-const CODES = {Google: /^4\/[\w-]{20,}$/, Claude: /^[\w-]{20,}#[\w-]{20,}$/, AWS: /^(c3RhdGU9|Y29kZT)[A-Za-z0-9+/_-]{40,}=*$/, Expo: /^http:\/\/localhost:\d+\/auth\/callback\?\S+$/};
+const CODES = {Google: /^4\/[\w-]{20,}$/, Claude: /^[\w-]{20,}#[\w-]{20,}$/, AWS: /^(c3RhdGU9|Y29kZT)[A-Za-z0-9+/_-]{40,}=*$/, Expo: /^http:\/\/localhost:\d+\/auth\/callback\?\S+$/, Supabase: /^[0-9a-f]{8}$/i};
 let mayRead = false, left = false;
 const askRead = async () => { try { mayRead = (await navigator.permissions.query({name: 'clipboard-read'})).state === 'granted'; } catch (e) { mayRead = false; } return mayRead; };
 const trace = t => t.length + ':' + [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);      // enough to know it again, not to read it
